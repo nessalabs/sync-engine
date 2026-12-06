@@ -173,16 +173,26 @@ where
 /// client; set the host read deadline longer than the wait plus transfer time.
 pub struct LiveRecordWait {
     signal: follow::HintSignal,
+    recheck: Duration,
     timeout: Duration,
 }
 
 impl LiveRecordWait {
-    /// Configure the maximum time a caught-up read may hold this session.
-    pub fn new(signal: follow::HintSignal, timeout: Duration) -> Result<Self, RecordSessionError> {
-        if timeout.is_zero() || timeout > Duration::from_secs(30) {
+    /// Configure the time between origin-side fallback checks and the overall
+    /// wait before returning an empty page to a caught-up receiver.
+    pub fn new(
+        signal: follow::HintSignal,
+        recheck: Duration,
+        timeout: Duration,
+    ) -> Result<Self, RecordSessionError> {
+        if recheck.is_zero() || recheck > timeout || timeout > Duration::from_secs(30) {
             return Err(RecordSessionError::Protocol);
         }
-        Ok(Self { signal, timeout })
+        Ok(Self {
+            signal,
+            recheck,
+            timeout,
+        })
     }
 }
 
@@ -297,7 +307,8 @@ where
         {
             if head.position() == request.after && Instant::now() < deadline {
                 drop(view);
-                wait.signal.wait_until(version, &stop, deadline)?;
+                let recheck = (Instant::now() + wait.recheck).min(deadline);
+                wait.signal.wait_until(version, &stop, recheck)?;
                 continue;
             }
         }

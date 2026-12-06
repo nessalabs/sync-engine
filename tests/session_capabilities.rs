@@ -213,8 +213,12 @@ impl Server {
                         pending: false,
                     };
                     if endpoint_mode == 4 {
-                        let wait = LiveRecordWait::new(changes.clone(), Duration::from_millis(500))
-                            .unwrap();
+                        let wait = LiveRecordWait::new(
+                            changes.clone(),
+                            Duration::from_millis(100),
+                            Duration::from_millis(500),
+                        )
+                        .unwrap();
                         let _ = serve_live_record_session(
                             &mut socket,
                             n as u64,
@@ -953,9 +957,13 @@ fn duplicate_live_wakes_and_a_timeout_leave_caught_up_cache_unchanged() {
     for _ in 0..4 {
         server.signal.notify().unwrap();
     }
+    let before = session.counters().unwrap().exchanges;
     let pass =
         begin_pass_with_page(&scope(), budget(), &mut auth, &mut source, &mut cache).unwrap();
     assert_eq!(pass.position(), 0);
+    // The parked request rechecks the source locally, without a new wire request.
+    assert!(server.heads.load(Ordering::SeqCst) >= 3);
+    assert_eq!(session.counters().unwrap().exchanges - before, 3);
     assert_eq!(server.pages.load(Ordering::SeqCst), 0);
     assert_eq!(cache.checkpoint(&scope()).unwrap(), None);
     session.close().unwrap();

@@ -77,7 +77,9 @@ impl Receiver {
         if mode == "freshness" {
             return Ok(Self::Baseline(Box::new(Ports::connect(mode, addr)?)));
         }
-        let io = TcpSessionIo::new(dial(addr, b"dev-read-secret")?)?;
+        let socket = dial(addr, b"dev-read-secret")?;
+        socket.set_read_timeout(Some(Duration::from_secs(12)))?;
+        let io = TcpSessionIo::new(socket)?;
         Ok(Self::Live(
             CapabilityRecordSession::connect(io, scope(), limits(), CapabilitySupport::current())
                 .map_err(error)?,
@@ -191,8 +193,12 @@ pub(super) fn run(mode: &str, dir: &Path, workload: &str, count: usize) -> Resul
             let factory =
                 move |_: &Scope| source(&source_path).map_err(|_| SourceError::Unavailable);
             if live {
-                let wait = LiveRecordWait::new(wake.clone(), Duration::from_secs(3))
-                    .map_err(|e| format!("{e:?}"))?;
+                let wait = LiveRecordWait::new(
+                    wake.clone(),
+                    Duration::from_secs(2),
+                    Duration::from_secs(6),
+                )
+                .map_err(|e| format!("{e:?}"))?;
                 serve_live_record_session(
                     &mut io,
                     session,

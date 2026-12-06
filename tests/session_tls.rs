@@ -2457,7 +2457,7 @@ fn live_page_reaches_pinned_tls_receiver_direct_and_through_opaque_relay() {
             (target, None)
         };
         let signal = HintSignal::new();
-        let wait = LiveRecordWait::new(signal.clone(), DEADLINE / 2).unwrap();
+        let wait = LiveRecordWait::new(signal.clone(), DEADLINE / 4, DEADLINE / 2).unwrap();
         let (ready, armed) = std::sync::mpsc::channel();
         let identity = fixture.identity("server");
         let peer = fixture.peer("client");

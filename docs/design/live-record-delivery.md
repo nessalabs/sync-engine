@@ -15,13 +15,13 @@ The host passes the authenticated peer's current scope and operation policies, a
 | State | Input | Result |
 |---|---|---|
 | Read admitted | Head ahead of cursor | Return one bounded page from the captured view. Check Head and Page access before acquisition and each outbound fragment. |
-| Read admitted | At cursor | Drop the source view before sleeping. A changed signal triggers a fresh authorization and read. |
+| Read admitted | At cursor | Drop the source view before sleeping. A changed signal or the local fallback timer triggers a fresh authorization and read within the same request. |
 | Read admitted | Source behind, incompatible or denied | Return the existing typed outcome. Preserve the local checkpoint. |
 | Waiting | Overall wait expires | Reopen and recheck once. An empty response confirms an unchanged head. |
 | Sending | Revocation or mid-page loss | A refusal or incomplete page cannot be applied. Reconnect and reload committed progress. |
 | Client holds a complete page | Close or uncertain local transaction | The store owns its outcome. Reload before retrying. |
 
-The host sets a finite standing wait of up to 30 seconds and a socket deadline long enough for the wait and transfer. An idle disconnected peer releases server resources by that wait and the host's finite I/O deadline. Current policy is decided again at egress. The existing non-atomic boundary between data already delivered and a later policy change still applies.
+The host sets a local recheck interval for missed notifications, a finite standing wait of up to 30 seconds and a socket deadline long enough for the wait and transfer. An idle disconnected peer releases server resources by that wait and the host's finite I/O deadline. Current policy is decided again at egress. The existing non-atomic boundary between data already delivered and a later policy change still applies.
 
 ## Measuring it
 
