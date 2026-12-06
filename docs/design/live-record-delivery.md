@@ -29,3 +29,4 @@ The host sets a local recheck interval for missed notifications, a finite standi
 
 Build with `cargo build --locked --all-features --example session_follow`. Run both modes with the same `--sessions 10 --wan 1000 --slow 100`, passing a separate `--output` file for each. Repeat with `--guardrails --sessions 4 --wan 24 --slow 24` for cold open, reconnect and equal 12-second idle windows. The raw report preserves per-session counts, positions, observations and misses. Times depend on the host. The shaping fixture uses local development credentials. A separate integration test exercises pinned TLS with both direct and relayed peers.
 
+See the [measured direct and relay results, guardrails and raw samples](../verification/live-record-delivery/README.md).
