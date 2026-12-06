@@ -340,6 +340,7 @@ where
         policy,
         open_record_source,
         BoundHooks {
+            live: None,
             follow: None,
             artifact: Some(&mut route),
         },
@@ -388,6 +389,7 @@ where
         policy,
         open_record_source,
         BoundHooks {
+            live: None,
             follow: None,
             artifact: Some(&mut route),
         },

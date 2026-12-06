@@ -86,7 +86,9 @@ fn operations_for(kind: u8) -> Option<&'static [RecordOperation]> {
         AUTHORIZE => Some(&[Authorize]),
         capabilities::HEAD_CAP => Some(&[Head]),
         // Capability PAGE also reads and returns head metadata.
-        capabilities::OPEN_CAP | capabilities::PAGE_CAP => Some(&[Head, Page]),
+        capabilities::OPEN_CAP | capabilities::PAGE_CAP | capabilities::LIVE_CAP => {
+            Some(&[Head, Page])
+        }
         _ => None,
     }
 }
@@ -1267,6 +1269,7 @@ enum FollowBoundHook<'a> {
 }
 type BoundHook<'a> = Option<FollowBoundHook<'a>>;
 struct BoundHooks<'a> {
+    live: Option<&'a capabilities::LiveRecordWait>,
     follow: BoundHook<'a>,
     #[cfg(feature = "tls")]
     artifact: Option<&'a mut dyn artifact::ServerRead>,
@@ -1293,6 +1296,7 @@ where
         policy,
         open_source,
         BoundHooks {
+            live: None,
             follow: hook,
             #[cfg(feature = "tls")]
             artifact: None,
@@ -1480,6 +1484,9 @@ where
             (2, 2) => secondary.as_ref().ok_or(RecordSessionError::Protocol)?,
             _ => return Err(RecordSessionError::Protocol),
         };
+        if request.kind == capabilities::LIVE_CAP && hooks.live.is_none() {
+            return Err(RecordSessionError::Protocol);
+        }
         let operations = if operation_policy.is_some() {
             operations_for(request.kind).ok_or(RecordSessionError::Protocol)?
         } else {
@@ -1543,7 +1550,14 @@ where
                     routes.history.as_ref(),
                 )
             } else if let Some(head) = routes.head {
-                capabilities::server_response(&request, scope, policy, &mut open_source, head)
+                capabilities::server_response(
+                    &request,
+                    scope,
+                    policy,
+                    &mut open_source,
+                    head,
+                    hooks.live,
+                )
             } else {
                 Err(RecordSessionError::Source(SourceError::InvalidRequest))
             };

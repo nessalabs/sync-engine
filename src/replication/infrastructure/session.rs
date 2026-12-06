@@ -455,8 +455,9 @@ pub use records::follow::{
 };
 
 pub use records::capabilities::{
-    serve_capability_record_session, serve_operation_capability_record_session,
-    CapabilityRecordSession, CapabilitySessionSource,
+    serve_capability_record_session, serve_live_record_session,
+    serve_operation_capability_record_session, CapabilityRecordSession, CapabilitySessionSource,
+    LiveRecordWait,
 };
 
 pub use records::scope_pair::{serve_scope_pair_heads, ScopePairHeadsSession};
