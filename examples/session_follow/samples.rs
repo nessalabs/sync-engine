@@ -242,6 +242,7 @@ pub(super) fn run(mode: &str, dir: &Path, workload: &str, count: usize) -> Resul
     if let Receiver::Baseline(ports) = &mut receiver {
         ports.catch_up(&mut store)?;
     }
+    let mut previous_apply = None;
     for sample in 0..count {
         store.applied = None;
         let mut produce = || -> io::Result<(Instant, u64)> {
@@ -284,10 +285,17 @@ pub(super) fn run(mode: &str, dir: &Path, workload: &str, count: usize) -> Resul
         if head != ((sample + 1) * step) as u64 {
             return Err("wrong durable checkpoint".into());
         }
+        let settled = Instant::now().duration_since(applied);
+        // Includes posting the next standing read (or finishing the prior pass)
+        // and committing the next fixture update. Both clocks are monotonic.
+        let since_previous =
+            previous_apply.map_or(0, |last| commit.duration_since(last).as_nanos());
         println!(
-            "{head} {} {commit_wall} {apply_wall}",
-            applied.duration_since(commit).as_nanos()
+            "{head} {} {commit_wall} {apply_wall} {} {since_previous}",
+            applied.duration_since(commit).as_nanos(),
+            settled.as_nanos()
         );
+        previous_apply = Some(applied);
     }
     receiver.close()?;
     server.join().map_err(|_| "fixture server panicked")??;

@@ -969,3 +969,51 @@ fn duplicate_live_wakes_and_a_timeout_leave_caught_up_cache_unchanged() {
     session.close().unwrap();
     server.finish();
 }
+
+#[test]
+fn paused_live_receiver_resumes_a_burst_in_bounded_pages() {
+    let dir = Directory::new();
+    let path = dir.path("source.db");
+    let mut writer = source(&path);
+    let server = Server::new_mode(path, 1, 4);
+    let session = server.connect(server.address);
+    let (mut auth, mut source) = session.live_parts();
+    let cache_path = dir.path("cache.db");
+    let mut cache = SqliteReplicaStore::open(&cache_path).unwrap();
+    let bounds = Limits::new(1, 128, 128).unwrap();
+    writer.append(&id("one"), b"one").unwrap();
+    let first = begin_pass_with_page(&scope(), bounds, &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(first.position(), 1);
+
+    for name in ["two", "three", "four"] {
+        writer.append(&id(name), name.as_bytes()).unwrap();
+        server.signal.notify().unwrap();
+    }
+    assert_eq!(server.pages.load(Ordering::SeqCst), 1);
+    let mut pass =
+        begin_pass_with_page(&scope(), bounds, &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(pass.position(), 2);
+    assert!(!pass.is_complete());
+    finish_pass(&mut pass, bounds, &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(pass.position(), 4);
+    assert_eq!(server.pages.load(Ordering::SeqCst), 4);
+    session.close().unwrap();
+    server.finish();
+    drop(cache);
+    let mut cache = SqliteReplicaStore::open(cache_path).unwrap();
+    assert_eq!(cache.checkpoint(&scope()).unwrap().unwrap().position(), 4);
+    let rows = cache.read_after(&scope(), 0, 8, 512).unwrap();
+    let actual: Vec<_> = rows
+        .iter()
+        .map(|r| (r.position, r.payload.as_slice()))
+        .collect();
+    assert_eq!(
+        actual,
+        vec![
+            (1, &b"one"[..]),
+            (2, &b"two"[..]),
+            (3, &b"three"[..]),
+            (4, &b"four"[..])
+        ]
+    );
+}

@@ -73,7 +73,7 @@ def session(args, profile, route, index, count):
             for line in out.splitlines():
                 fields = line.split()
                 phase = fields.pop(0) if args.guardrails else "warm"
-                head, ns, start, end = map(int, fields)
+                head, ns, start, end, *timing = map(int, fields)
                 active = events[bisect.bisect_left(times, start):bisect.bisect_right(times, end)]
                 useful = 0 if phase == "idle" else (4126 if workload == "batch" else 256)
                 if phase == "warm" and args.mode == "live" and any(e[1] for e in active):
@@ -81,6 +81,11 @@ def session(args, profile, route, index, count):
                 result["samples"].append(dict(position=head, phase=phase, elapsed_ms=ns / 1e6, useful_bytes=useful,
                     requests_before_apply=sum(e[1] for e in active),
                     frame_bytes_before_apply=sum(e[2] for e in active)))
+                if timing:
+                    settled, since_previous = timing
+                    result["samples"][-1]["apply_to_pass_return_ms"] = settled / 1e6
+                    if since_previous:
+                        result["samples"][-1]["previous_apply_to_this_commit_ms"] = since_previous / 1e6
             result["peak_staged_batch_bytes"] = wire.peak_batch
             result["frame_bytes"] = sum(e[2] for e in events)
             result["frame_requests"] = sum(e[1] for e in events)
