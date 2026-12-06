@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Measure one armed receiver per isolated TCP/SQLite fixture, including unfinished updates."""
+import argparse
+import bisect
+from concurrent.futures import ThreadPoolExecutor
+import importlib.util
+import json
+import math
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("links", ROOT / "scripts/verify-session-e2e.py")
+links = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(links)
+
+
+class MeasuredLink(links.Forwarder):
+    def __init__(self, port, kbit, rtt):
+        self.events = []
+        super().__init__(port, "session", framed=True, kbit=kbit, rtt=rtt)
+
+    def pump(self, source, target, up):
+        try:
+            while not self.stop.is_set():
+                packet = links.frame(source)
+                with self.lock:
+                    self.events.append((time.time_ns(), up, len(packet), packet[10]))
+                self.send(target, packet)
+        except (EOFError, OSError):
+            pass
+        finally:
+            for sock in (source, target):
+                try:
+                    sock.shutdown(links.socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+
+def session(args, profile, route, index, count):
+    kbit, rtt, workload = (10000, .1, "small") if profile == "wan" else (32, .8, "batch")
+    result = dict(mode=args.mode, profile=profile, route=route, session=index,
+                  expected=count, samples=[], kbit_s=kbit, rtt_ms=rtt * 1000)
+    with tempfile.TemporaryDirectory() as directory:
+        child = subprocess.Popen([args.binary, "samples", args.mode, directory, workload, str(count)],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        hops = []
+        try:
+            origin = int(child.stdout.readline())
+            if route == "relay":
+                hops.append(links.Forwarder(origin, "session"))
+            wire = MeasuredLink(hops[-1].port if hops else origin, kbit, rtt)
+            hops.append(wire)
+            out, err = child.communicate(f"127.0.0.1:{wire.port}\n", timeout=60 + count * 16)
+            result["exit"] = child.returncode
+            if child.returncode:
+                result["error"] = err[-1500:]
+            with wire.lock:
+                events = sorted(wire.events)
+            times = [event[0] for event in events]
+            for line in out.splitlines():
+                head, ns, start, end = map(int, line.split())
+                active = events[bisect.bisect_left(times, start):bisect.bisect_right(times, end)]
+                result["samples"].append(dict(position=head, commit_to_apply_ms=ns / 1e6,
+                    requests_before_apply=sum(e[1] for e in active),
+                    frame_bytes_before_apply=sum(e[2] for e in active)))
+            result["frame_bytes"] = sum(e[2] for e in events)
+            result["frame_requests"] = sum(e[1] for e in events)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            result["error"] = str(exc)
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+            for hop in reversed(hops):
+                hop.close()
+    result["misses"] = count - len(result["samples"])
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", required=True, choices=["freshness", "live"])
+    parser.add_argument("--binary", default=str(ROOT / "target/debug/examples/session_follow"))
+    parser.add_argument("--sessions", type=int, default=6)
+    parser.add_argument("--wan", type=int, default=1000)
+    parser.add_argument("--slow", type=int, default=100)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if not 1 <= args.sessions <= min(args.wan, args.slow):
+        parser.error("each session needs at least one sample in each profile")
+    report = dict(revision=subprocess.check_output(["git", "rev-parse", "HEAD"],cwd=ROOT,text=True).strip(),
+                  environment=platform.platform(), mode=args.mode, sessions_per_cell=args.sessions,
+                  transport="loopback TCP, fixture credentials, application-frame shaping", cases=[])
+    # Sessions overlap on independent links. Baseline and candidate use the same fixed concurrency.
+    for profile, total in [("wan", args.wan), ("slow", args.slow)]:
+        for route in ["direct", "relay"]:
+            with ThreadPoolExecutor(max_workers=args.sessions) as pool:
+                jobs = [pool.submit(session, args, profile, route, i, total // args.sessions + (i < total % args.sessions))
+                        for i in range(args.sessions)]
+                cases = [job.result() for job in jobs]
+            report["cases"].extend(cases)
+            args.output.write_text(json.dumps(report, indent=2) + "\n")
+            samples = sorted(s["commit_to_apply_ms"] for c in cases for s in c["samples"])
+            p95 = samples[math.ceil(len(samples) * .95)-1] if samples else None
+            print(profile, route, len(samples), "p95 ms", p95, flush=True)
+            if any(c.get("exit") != 0 or c["misses"] for c in cases):
+                raise SystemExit(f"failed session, inspect {args.output}")
+
+
+if __name__ == "__main__":
+    main()
+

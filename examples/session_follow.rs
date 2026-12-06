@@ -1,4 +1,6 @@
 //! Owned loopback fixture for real polling/push comparisons; not production trust.
+#[path = "session_follow/samples.rs"]
+mod samples;
 use nessa_sync::replication::{
     application::{
         begin_pass, begin_pass_with_page, finish_pass, Access, Clock, FreshnessPolicy,
@@ -346,7 +348,7 @@ impl ReplicaStore for TimedStore {
 fn catch_up<A: ScopeAuthorizer, S: OpenRecordSource>(
     a: &mut A,
     s: &mut S,
-    store: &mut TimedStore,
+    store: &mut impl ReplicaStore,
 ) -> Result<u64, SyncError> {
     let mut pass = begin_pass_with_page(&scope(), budget(), a, s, store)?;
     loop {
@@ -463,7 +465,7 @@ impl Ports {
         }
         Ok(())
     }
-    fn catch_up(&mut self, store: &mut TimedStore) -> Result<u64, Error> {
+    fn catch_up(&mut self, store: &mut impl ReplicaStore) -> Result<u64, Error> {
         match self {
             Self::Poll { a, s, .. } => Ok(catch_up(a, s, store).map_err(error)?),
             Self::Push { a, s, .. } => Ok(catch_up(a, s, store).map_err(error)?),
@@ -631,6 +633,11 @@ fn bench(
 }
 fn run() -> Result<(), Error> {
     let args: Vec<String> = env::args().collect();
+    if let [_, command, mode, dir, workload, count] = args.as_slice() {
+        if command == "samples" {
+            return samples::run(mode, Path::new(dir), workload, count.parse()?);
+        }
+    }
     match args.get(1).map(String::as_str){Some("serve") if args.len()==4=>serve(PathBuf::from(&args[2]),args[3].parse()?,false),Some("serve-cap") if args.len()==4=>serve(PathBuf::from(&args[2]),args[3].parse()?,true),Some("bench") if args.len()==7=>bench(&args[2],address(&args[3])?,address(&args[4])?,Path::new(&args[5]),Duration::from_millis(args[6].parse()?)),Some("inspect") if args.len()==3=>{let(c,n,b)=inspect(Path::new(&args[2]))?;println!("{{\"checkpoint\":{c},\"records\":{n},\"payload_bytes\":{b},\"ordered_complete\":true}}");Ok(())},_=>Err("usage: session_follow serve SOURCE PORT | bench poll|push DATA_ADDR CONTROL_ADDR NEW_CACHE CADENCE_MS | inspect CACHE".into())}
 }
 fn main() {
