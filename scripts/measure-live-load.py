@@ -135,7 +135,7 @@ def linux_cpu():
     return usage.ru_utime + usage.ru_stime
 
 
-def parse_trace(text, case, count, readers, cut):
+def parse_trace(text, case, count, readers, cut, drain_slow):
     summary = {}
     commits = {}
     applied = [[] for _ in range(readers)]
@@ -167,7 +167,7 @@ def parse_trace(text, case, count, readers, cut):
         receipt = summary[reader]
         rows = applied[reader]
         assert [r["position"] for r in rows] == list(range(1, receipt["head"] + 1))
-        if reader != cut:
+        if reader != cut or drain_slow:
             assert receipt["head"] == receipt["target"]
         receipt["applied"] = rows
         receipt["applied_payload_bytes"] = sum(r["bytes"] for r in rows)
@@ -190,7 +190,13 @@ def parse_trace(text, case, count, readers, cut):
     eligible = (1 if case == "pair" else readers) - (
         int(cut is not None) if case == "fanout" else int(cut == 0))
     expected = eligible * count
-    return dict(commit_ns=commits, start_ns=started, cut_ns=cut_at,
+    slow_drain_ms = None
+    if drain_slow:
+        assert cut is not None and cut_at is None
+        slow_drain_ms = (applied[cut][-1]["monotonic_ns"] - commits[count]) / 1e6
+        assert slow_drain_ms >= 0
+    return dict(slow_drain_ms=slow_drain_ms,
+                commit_ns=commits, start_ns=started, cut_ns=cut_at,
                 readers=list(summary.values()), healthy_expected=expected,
                 healthy_observed=len(elapsed), healthy_elapsed_ms=elapsed,
                 **percentiles(elapsed, expected))
@@ -204,9 +210,10 @@ def run_case(args, case, readers, cut, session):
     report = dict(workload=case, audience=readers, cut_reader=cut, session=session,
                   count=count, cadence_ms=cadence, payload_bytes=size,
                   history_page_kib=args.history_page_kib if pair and readers == 2 else None)
+    interrupt = None if args.drain_slow else cut
     with tempfile.TemporaryDirectory() as temp:
         command = [str(args.binary), "load", temp, case, str(count), str(cadence),
-                   str(size), str(readers), str(cut) if cut is not None else "none",
+                   str(size), str(readers), str(interrupt) if interrupt is not None else "none",
                    str(args.history_page_kib)]
         cpu_start = linux_cpu()
         child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -224,7 +231,7 @@ def run_case(args, case, readers, cut, session):
             report["exit"] = child.returncode
             if child.returncode:
                 raise RuntimeError(err[-2500:])
-            report.update(parse_trace(out, case, count, readers, cut))
+            report.update(parse_trace(out, case, count, readers, cut, args.drain_slow))
         except (OSError, ValueError, AssertionError, RuntimeError, subprocess.TimeoutExpired) as exc:
             report["error"] = str(exc) or type(exc).__name__
         finally:
@@ -310,6 +317,8 @@ def main():
     parser.add_argument("--fanout-count", type=int, default=60)
     parser.add_argument("--history-page-kib", type=int, default=128)
     parser.add_argument("--no-interruptions", action="store_true")
+    parser.add_argument("--drain-slow", action="store_true",
+                        help="run only the 50-reader slow case and let every reader converge")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if min(args.sessions, args.pair_count, args.fanout_count) < 1:
@@ -318,6 +327,8 @@ def main():
         parser.error("history pages must be between 16 and 128 KiB")
     if not args.no_interruptions and args.pair_count < 4:
         parser.error("interruption runs need at least four foreground updates")
+    if args.drain_slow and args.workload != "fanout":
+        parser.error("--drain-slow requires --workload fanout")
     report = dict(revision=subprocess.check_output(["git", "rev-parse", "HEAD"],
                                                    cwd=ROOT, text=True).strip(),
                   environment=platform.platform(), machine=platform.machine(),
@@ -339,7 +350,9 @@ def main():
         cells.extend([("pair", 1, None), ("pair", 2, None)])
         if not args.no_interruptions:
             cells.extend([("pair", 2, 0), ("pair", 2, 1)])
-    if args.workload in ("all", "fanout"):
+    if args.drain_slow:
+        cells.append(("fanout", 50, 49))
+    elif args.workload in ("all", "fanout"):
         cells.extend(("fanout", readers, cut) for readers in (1, 10, 50)
                      for cut in (None, readers - 1))
     for session in range(args.sessions):
