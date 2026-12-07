@@ -107,3 +107,20 @@ Across all runs the largest observed per-direction proxy queue was
 The largest staged reply was 131,845 bytes, below 192 KiB. These
 are per-link and per-reply bounds. Origin-wide peak resident memory
 and larger audiences remain unmeasured.
+
+## Healthy-reader p99 at 50 subscribers
+
+The first three matched pairs produced healthy-reader p99 of 392 ms with all readers healthy and 856 ms with one slow reader. One slow-reader run accounted for most of that difference. Ten additional pairs on a fresh four-CPU Modal Linux worker used the merged engine `39d0facc`, 60 commits per run and the same authenticated connections, link shaping, SQLite transactions and cutoff. The slow-reader rate was 32 kbit/s. Healthy and slow case order alternated each pair.
+
+| Workload | Healthy applied / eligible | Pooled p95 | Pooled p99 | Healthy applies over 500 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 50 healthy | 30,000/30,000 | 359.56 ms | 377.00 ms | 9 |
+| 49 healthy and one slow | 29,400/29,400 | 360.30 ms | 392.52 ms | 43 |
+
+One of ten pairs exceeded a 1.20× healthy-reader p99 ratio. Its p99 moved from 373 to 508 ms. Across all ten pairs the pooled p99 increase was 4.1%. These measurements retain intermittent stalls in the denominator.
+
+A second set of ten pairs added timestamps for each admitted SQLite source view, record page, shaped reply and durable replica transaction. All 59,400 healthy observations correlated to their source batch and ordered wire fragments. In the slow-reader cases, a healthy apply exceeded 500 ms 317 times. The longest observed interval was the replica transaction 174 times, opening the source view 105 times, and the wait from commit to opening the source view 38 times. Each fixture puts the origin and all 50 replicas on one cloud worker. These intervals include time waiting for the OS to schedule the process or complete I/O. The observation run had its own pooled p99 of 409 and 537 ms. The uninstrumented run above remains the latency comparison.
+
+The receiver isolation and durability settings stay in place. A storage change would need evidence that the transaction or source-open delay also occurs on separate receiver hosts. To reproduce the ten paired trials, run the [load benchmark](../../design/live-record-load.md) with `--workload fanout --sessions 10` and select the 50-reader rows. The archived comparison ran only those rows. The stage archive includes its source patch and aggregation script.
+
+[Ten paired runs](healthy-reader-tail.json.gz) · [Stage-level raw observations and analysis](tail-stage-observations.tar.gz) · [Original p99 investigation](https://github.com/nessalabs/sync-engine/issues/125#issuecomment-7469898365)
