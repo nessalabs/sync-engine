@@ -26,7 +26,8 @@ LINKS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LINKS)
 PAGE_CAP = 192 * 1024
 WIRE_FRAME_CAP = 1024 * 1024 + 4
-PENDING_FRAMES = 2
+MAX_IN_FLIGHT_BYTES = 2 * WIRE_FRAME_CAP
+MAX_IN_FLIGHT_FRAMES = 16 * 1024
 
 
 class Pacer:
@@ -44,7 +45,7 @@ class Pacer:
 
 
 class LoadLink(LINKS.Forwarder):
-    """Reuses the fixture handshake and frame parser. Each direction holds two frames."""
+    """Shape fixture frames with independent serialization and propagation."""
 
     def __init__(self, upstream, pacers):
         self.pacers = pacers
@@ -57,8 +58,9 @@ class LoadLink(LINKS.Forwarder):
 
     def pump(self, source, target, up):
         direction = int(up)
-        messages = queue.Queue(maxsize=PENDING_FRAMES)
-        credit = threading.BoundedSemaphore(PENDING_FRAMES)
+        messages = queue.Queue(maxsize=MAX_IN_FLIGHT_FRAMES)
+        credit = threading.BoundedSemaphore(MAX_IN_FLIGHT_FRAMES)
+        space = threading.Condition(self.lock)
         eof = threading.Event()
 
         def deliver():
@@ -73,9 +75,10 @@ class LoadLink(LINKS.Forwarder):
                     if self.stop.wait(max(0, due - time.monotonic())):
                         return
                     target.sendall(data)
-                    with self.lock:
+                    with space:
                         self.forwarded[direction] += len(data)
                         self.pending[direction] -= len(data)
+                        space.notify()
                     credit.release()
             except OSError:
                 pass
@@ -94,6 +97,17 @@ class LoadLink(LINKS.Forwarder):
                     if not sender.is_alive():
                         break
                     continue
+                with space:
+                    space.wait_for(
+                        lambda: self.pending[direction] <= MAX_IN_FLIGHT_BYTES - WIRE_FRAME_CAP
+                        or self.stop.is_set() or not sender.is_alive(),
+                        timeout=.05,
+                    )
+                    if self.stop.is_set() or not sender.is_alive():
+                        break
+                    if self.pending[direction] > MAX_IN_FLIGHT_BYTES - WIRE_FRAME_CAP:
+                        credit.release()
+                        continue
                 data = LINKS.frame(source)
                 due = self.pacers[direction].reserve(len(data))
                 with self.lock:
@@ -253,7 +267,7 @@ def run_case(args, case, readers, cut, session):
                 report["error"] = "applied records lacked an observed encoded reply"
             if (stats["peak_encoded_reply_bytes"] > PAGE_CAP
                 or max(stats["peak_proxy_frame_bytes_down"], stats["peak_proxy_frame_bytes_up"])
-                > PENDING_FRAMES * WIRE_FRAME_CAP):
+                > MAX_IN_FLIGHT_BYTES):
                 report["error"] = "receive or reply staging exceeded the stated cap"
     return report
 
@@ -346,7 +360,9 @@ def main():
                   harness_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                   command=vars(args) | {"binary": str(args.binary), "output": str(args.output)},
                   profile=dict(rtt_ms=100, healthy_kbit_s=10000, slow_kbit_s=32,
-                               cap_page_bytes=PAGE_CAP, proxy_frames_per_direction=PENDING_FRAMES,
+                               cap_page_bytes=PAGE_CAP,
+                               proxy_frames_per_direction=MAX_IN_FLIGHT_FRAMES,
+                               proxy_bytes_per_direction=MAX_IN_FLIGHT_BYTES,
                                cap_wire_frame_bytes=WIRE_FRAME_CAP), cases=[])
     cells = []
     if args.workload in ("all", "pair"):
