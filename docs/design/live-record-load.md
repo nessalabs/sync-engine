@@ -27,6 +27,7 @@ Use the locked Rust dependencies and run workloads sequentially on one machine.
 cargo build --locked --release --all-features --example session_follow
 python3 scripts/measure-live-load.py --sessions 3 --output /tmp/live-record-load.json.gz
 python3 scripts/measure-live-load.py --workload pair --sessions 3 --no-interruptions --history-page-kib 64 --output /tmp/live-history-64.json.gz
+python3 scripts/measure-live-load.py --workload fanout --drain-slow --sessions 3 --output /tmp/live-slow-drain.json.gz
 ```
 
 The paired workload sends 15 foreground commits of 256 bytes at one per second.
@@ -58,3 +59,7 @@ updates and rank missing updates above observed ones. The report separates
 origin source opens, head and page operations, encoded replies, payload and
 wire bytes, and Rust process CPU. Summed source-call elapsed time can overlap
 across readers.
+
+The [cloud measurement receipt](../verification/live-record-load/README.md)
+contains the paired comparisons, separate interruption observations, and full
+per-reader raw fanout results.
