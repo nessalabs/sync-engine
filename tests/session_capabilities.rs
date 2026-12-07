@@ -8,8 +8,9 @@ use nessa_sync::replication::{
         CapabilityError, CapabilitySupport, Id, Limits, Page, PageRequest, Scope, SourceHead,
     },
     infrastructure::session::{
-        serve_capability_record_session, serve_operation_capability_record_session,
-        serve_record_session, serve_unary_head_session, CapabilityRecordSession, RecordOperation,
+        serve_capability_record_session, serve_live_record_session,
+        serve_operation_capability_record_session, serve_record_session, serve_unary_head_session,
+        CapabilityRecordSession, HintSignal, LiveRecordWait, RecordOperation,
         RecordOperationAuthorizer, RecordSession, SessionLimits, TcpSessionIo, UnaryHeadSession,
     },
     infrastructure::{SqliteReferenceSource, SqliteReplicaStore},
@@ -146,6 +147,7 @@ struct Server {
     operations: Arc<AtomicU8>,
     acquisitions: Arc<AtomicUsize>,
     fragment_revoke: Arc<AtomicU8>,
+    signal: HintSignal,
     task: thread::JoinHandle<()>,
 }
 fn tune(s: &TcpStream) {
@@ -175,6 +177,8 @@ impl Server {
         let acquisition_count = acquisitions.clone();
         let fragment_revoke = Arc::new(AtomicU8::new(0));
         let fragment_revoke_server = fragment_revoke.clone();
+        let signal = HintSignal::new();
+        let changes = signal.clone();
         let task = thread::spawn(move || {
             for n in 1..=connections {
                 let (mut socket, _) = listener.accept().unwrap();
@@ -192,7 +196,7 @@ impl Server {
                         requirements: req.lock().unwrap().clone(),
                         pages: p.clone(),
                         heads: h.clone(),
-                        policy: if endpoint_mode == 3 {
+                        policy: if matches!(endpoint_mode, 3 | 4) {
                             operations_server.clone()
                         } else {
                             mode.clone()
@@ -200,7 +204,7 @@ impl Server {
                         after_head: after.clone(),
                     })
                 };
-                if endpoint_mode == 3 {
+                if matches!(endpoint_mode, 3 | 4) {
                     let mut operation_policy = OperationPolicy(operations_server.clone());
                     let mut socket = RevokeAfterFragment {
                         socket,
@@ -208,6 +212,24 @@ impl Server {
                         revoke: fragment_revoke_server.clone(),
                         pending: false,
                     };
+                    if endpoint_mode == 4 {
+                        let wait = LiveRecordWait::new(
+                            changes.clone(),
+                            Duration::from_millis(100),
+                            Duration::from_millis(500),
+                        )
+                        .unwrap();
+                        let _ = serve_live_record_session(
+                            &mut socket,
+                            n as u64,
+                            limits(),
+                            &mut policy,
+                            &mut operation_policy,
+                            &mut factory,
+                            &wait,
+                        );
+                        continue;
+                    }
                     let _ = serve_operation_capability_record_session(
                         &mut socket,
                         n as u64,
@@ -252,6 +274,7 @@ impl Server {
             operations,
             acquisitions,
             fragment_revoke,
+            signal,
             task,
         }
     }
@@ -293,7 +316,7 @@ impl Write for RevokeAfterFragment {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if bytes.len() >= 48
             && &bytes[4..8] == b"NSR1"
-            && matches!(bytes[10], 134 | 135)
+            && matches!(bytes[10], 134 | 135 | 147)
             && bytes[11] == 0
         {
             let total = u32::from_be_bytes(bytes[40..44].try_into().unwrap()) as usize;
@@ -309,7 +332,9 @@ impl Write for RevokeAfterFragment {
         if self.pending {
             self.pending = false;
             let revoked = self.revoke.swap(0, Ordering::SeqCst);
-            if revoked != 0 {
+            if revoked == u8::MAX {
+                self.socket.shutdown(Shutdown::Both)?;
+            } else if revoked != 0 {
                 self.operations.store(revoked, Ordering::SeqCst);
             }
         }
@@ -841,4 +866,154 @@ fn unary_head_policy_withdrawal_wrong_scope_and_legacy_selection_fail_closed() {
         assert_eq!(server.pages.load(Ordering::SeqCst), 0);
         server.finish();
     }
+}
+
+#[test]
+fn live_page_interrupted_or_denied_after_one_fragment_resumes_from_durable_progress() {
+    for cut in [u8::MAX, 4, 8] {
+        let dir = Directory::new();
+        let path = dir.path("source.db");
+        let mut writer = source(&path);
+        writer.append(&id("first"), b"one").unwrap();
+        let server = Server::new_mode(path, 2, 4);
+        let mut store = SqliteReplicaStore::open(dir.path("cache.db")).unwrap();
+        let client = server.connect(server.address);
+        let (mut auth, mut source) = client.live_parts();
+        assert_eq!(
+            begin_pass_with_page(&scope(), budget(), &mut auth, &mut source, &mut store)
+                .unwrap()
+                .position(),
+            1
+        );
+        writer.append(&id("second"), &vec![42; 8192]).unwrap();
+        server.fragment_revoke.store(cut, Ordering::SeqCst);
+        let result = begin_pass_with_page(&scope(), budget(), &mut auth, &mut source, &mut store);
+        if cut == u8::MAX {
+            assert!(result.is_err());
+        } else {
+            assert_eq!(result, Err(SyncError::Source(SourceError::Denied)));
+        }
+        assert_eq!(server.fragment_revoke.load(Ordering::SeqCst), 0);
+        assert_eq!(store.checkpoint(&scope()).unwrap().unwrap().position(), 1);
+        let _ = client.close();
+        drop(store);
+        let mut store = SqliteReplicaStore::open(dir.path("cache.db")).unwrap();
+        server.operations.store(0, Ordering::SeqCst);
+        let client = server.connect(server.address);
+        let (mut auth, mut source) = client.live_parts();
+        assert_eq!(
+            begin_pass_with_page(&scope(), budget(), &mut auth, &mut source, &mut store)
+                .unwrap()
+                .position(),
+            2
+        );
+        assert_eq!(store.count(&scope()).unwrap(), 2);
+        assert_eq!(
+            store.read_after(&scope(), 1, 1, 8192).unwrap()[0].payload,
+            vec![42; 8192]
+        );
+        client.close().unwrap();
+        server.finish();
+    }
+}
+
+#[test]
+fn live_wait_rechecks_current_policy_when_woken_without_new_records() {
+    let dir = Directory::new();
+    let server = Server::new_mode(dir.path("source.db"), 1, 4);
+    let session = server.connect(server.address);
+    let (mut auth, mut source) = session.live_parts();
+    let mut store = SqliteReplicaStore::open(dir.path("cache.db")).unwrap();
+    let heads = server.heads.clone();
+    let operations = server.operations.clone();
+    let signal = server.signal.clone();
+    let revoker = thread::spawn(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while heads.load(Ordering::SeqCst) == 0 {
+            assert!(std::time::Instant::now() < deadline);
+            thread::yield_now();
+        }
+        operations.store(8, Ordering::SeqCst);
+        signal.notify().unwrap();
+    });
+    assert_eq!(
+        begin_pass_with_page(&scope(), budget(), &mut auth, &mut source, &mut store),
+        Err(SyncError::Source(SourceError::Denied))
+    );
+    assert_eq!(server.pages.load(Ordering::SeqCst), 0);
+    assert_eq!(store.checkpoint(&scope()).unwrap(), None);
+    revoker.join().unwrap();
+    session.close().unwrap();
+    server.finish();
+}
+
+#[test]
+fn duplicate_live_wakes_and_a_timeout_leave_caught_up_cache_unchanged() {
+    let dir = Directory::new();
+    let server = Server::new_mode(dir.path("source.db"), 1, 4);
+    let session = server.connect(server.address);
+    let (mut auth, mut source) = session.live_parts();
+    let mut cache = SqliteReplicaStore::open(dir.path("cache.db")).unwrap();
+    for _ in 0..4 {
+        server.signal.notify().unwrap();
+    }
+    let before = session.counters().unwrap().exchanges;
+    let pass =
+        begin_pass_with_page(&scope(), budget(), &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(pass.position(), 0);
+    // The parked request rechecks the source locally, without a new wire request.
+    assert!(server.heads.load(Ordering::SeqCst) >= 3);
+    assert_eq!(session.counters().unwrap().exchanges - before, 3);
+    assert_eq!(server.pages.load(Ordering::SeqCst), 0);
+    assert_eq!(cache.checkpoint(&scope()).unwrap(), None);
+    session.close().unwrap();
+    server.finish();
+}
+
+#[test]
+fn paused_live_receiver_resumes_a_burst_in_bounded_pages() {
+    let dir = Directory::new();
+    let path = dir.path("source.db");
+    let mut writer = source(&path);
+    let server = Server::new_mode(path, 1, 4);
+    let session = server.connect(server.address);
+    let (mut auth, mut source) = session.live_parts();
+    let cache_path = dir.path("cache.db");
+    let mut cache = SqliteReplicaStore::open(&cache_path).unwrap();
+    let bounds = Limits::new(1, 128, 128).unwrap();
+    writer.append(&id("one"), b"one").unwrap();
+    let first = begin_pass_with_page(&scope(), bounds, &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(first.position(), 1);
+
+    for name in ["two", "three", "four"] {
+        writer.append(&id(name), name.as_bytes()).unwrap();
+        server.signal.notify().unwrap();
+    }
+    assert_eq!(server.pages.load(Ordering::SeqCst), 1);
+    let mut pass =
+        begin_pass_with_page(&scope(), bounds, &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(pass.position(), 2);
+    assert!(!pass.is_complete());
+    finish_pass(&mut pass, bounds, &mut auth, &mut source, &mut cache).unwrap();
+    assert_eq!(pass.position(), 4);
+    assert_eq!(server.pages.load(Ordering::SeqCst), 4);
+    session.close().unwrap();
+    server.finish();
+    drop(cache);
+    let mut cache = SqliteReplicaStore::open(cache_path).unwrap();
+    assert_eq!(cache.checkpoint(&scope()).unwrap().unwrap().position(), 4);
+    let rows = cache.read_after(&scope(), 0, 8, 512).unwrap();
+    let actual: Vec<_> = rows
+        .iter()
+        .map(|r| (r.position, r.payload.as_slice()))
+        .collect();
+    assert_eq!(
+        actual,
+        vec![
+            (1, &b"one"[..]),
+            (2, &b"two"[..]),
+            (3, &b"three"[..]),
+            (4, &b"four"[..])
+        ]
+    );
 }

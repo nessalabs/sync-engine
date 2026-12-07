@@ -60,6 +60,9 @@ hosts must explicitly select capability-aware APIs and fence old writers during
 schema upgrades. The acceptance map records these boundaries and the independent
 production transport work still tracked by #54.
 
+[Live record delivery](design/live-record-delivery.md) offers one standing, bounded
+page read from the durable cursor over a serialized authenticated channel.
+
 [Capability follow prerequisite](design/capability-follow.md) now composes the
 existing capability read codec and freshness owner on the sole follow connection;
 [Live-policy qualification](design/live-freshness.md) now retains one scope owner

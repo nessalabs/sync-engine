@@ -1094,7 +1094,6 @@ impl HintSignal {
     }
     // Dedicated secure Follow has a host-selected finite lifetime. This does
     // not change the existing unbounded Follow signal wait or its owner.
-    #[cfg(feature = "tls")]
     pub(super) fn wait_until(
         &self,
         last: u64,

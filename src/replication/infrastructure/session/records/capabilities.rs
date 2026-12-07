@@ -5,13 +5,15 @@ use crate::replication::domain::{
     validate_capabilities, CapabilityError, CapabilitySupport, SourceHead,
     KNOWN_READER_CAPABILITIES, SOURCE_HEAD_VERSION,
 };
+use std::time::{Duration, Instant};
 pub(super) const HEAD_CAP: u8 = 5;
 pub(super) const OPEN_CAP: u8 = 6;
 pub(super) const PAGE_CAP: u8 = 7;
+pub(super) const LIVE_CAP: u8 = 19;
 pub(super) const META_BYTES: usize = 26;
 pub(super) type ViewHead<R> = fn(&mut R, &Scope) -> Result<SourceHead, SourceError>;
 pub(super) fn operation(kind: u8) -> bool {
-    matches!(kind, HEAD_CAP | OPEN_CAP | PAGE_CAP)
+    matches!(kind, HEAD_CAP | OPEN_CAP | PAGE_CAP | LIVE_CAP)
 }
 pub(super) fn version(d: &mut Decoder<'_>) -> Result<u16, RecordSessionError> {
     Ok(u16::from_be_bytes(
@@ -151,6 +153,7 @@ where
         policy,
         &mut factory,
         BoundHooks {
+            live: None,
             follow: None,
             #[cfg(feature = "tls")]
             artifact: None,
@@ -165,12 +168,86 @@ where
         Some(operation_policy),
     )
 }
+/// Settings for one parked page request. Notify after each source commit or
+/// policy change. The finite wait is also the bound for a disconnected idle
+/// client; set the host read deadline longer than the wait plus transfer time.
+pub struct LiveRecordWait {
+    signal: follow::HintSignal,
+    recheck: Duration,
+    timeout: Duration,
+}
+
+impl LiveRecordWait {
+    /// Configure the time between origin-side fallback checks and the overall
+    /// wait before returning an empty page to a caught-up receiver.
+    pub fn new(
+        signal: follow::HintSignal,
+        recheck: Duration,
+        timeout: Duration,
+    ) -> Result<Self, RecordSessionError> {
+        if recheck.is_zero() || recheck > timeout || timeout > Duration::from_secs(30) {
+            return Err(RecordSessionError::Protocol);
+        }
+        Ok(Self {
+            signal,
+            recheck,
+            timeout,
+        })
+    }
+}
+
+/// Serve bounded live pages on a host-authenticated serialized channel. A
+/// receiver arms one read from its durable cursor. Already committed records
+/// are returned immediately. A caught-up read waits for a source or policy
+/// change, up to the configured timeout. Each response uses current scope,
+/// Head and Page permissions through the last fragment. One receiver can
+/// have at most one batch in flight, and holds no source view while waiting.
+pub fn serve_live_record_session<S, A, P, F, R>(
+    stream: &mut S,
+    session: u64,
+    limits: SessionLimits,
+    policy: &mut A,
+    operation_policy: &mut P,
+    mut factory: F,
+    wait: &LiveRecordWait,
+) -> Result<(), RecordSessionError>
+where
+    S: Read + Write,
+    A: ScopeAuthorizer,
+    P: RecordOperationAuthorizer,
+    F: FnMut(&Scope) -> Result<R, SourceError>,
+    R: RecordReadView,
+{
+    serve_bound_impl(
+        stream,
+        session,
+        limits,
+        policy,
+        &mut factory,
+        BoundHooks {
+            live: Some(wait),
+            follow: None,
+            #[cfg(feature = "tls")]
+            artifact: None,
+        },
+        CapabilityRoutes {
+            head: Some(R::view_head),
+            history: None,
+            scope_pair: false,
+            pair_batch: false,
+        },
+        false,
+        Some(operation_policy),
+    )
+}
+
 pub(super) fn server_response<A, F, R>(
     packet: &Packet,
     scope: &Scope,
     authorizer: &mut A,
     factory: &mut F,
     read_head: ViewHead<R>,
+    live: Option<&LiveRecordWait>,
 ) -> Result<Vec<u8>, RecordSessionError>
 where
     A: ScopeAuthorizer,
@@ -212,13 +289,31 @@ where
         }
         Some((r, target))
     };
-    policy(authorizer, scope)?;
-    let mut view = factory(scope)?;
-    let head = read_head(&mut view, scope)?;
-    if head.scope() != scope {
-        return Err(SourceError::IdentityChanged.into());
-    }
-    validate_capabilities(&head, support).map_err(SourceError::Incompatible)?;
+    let wait = live.filter(|_| packet.kind == LIVE_CAP);
+    let deadline = wait.map(|w| Instant::now() + w.timeout);
+    let stop = AtomicBool::new(false);
+    let (mut view, head) = loop {
+        // Observe the signal before reading so a racing commit cannot be lost.
+        let version = wait.map(|w| w.signal.version()).transpose()?;
+        policy(authorizer, scope)?;
+        let mut view = factory(scope)?;
+        let head = read_head(&mut view, scope)?;
+        if head.scope() != scope {
+            return Err(SourceError::IdentityChanged.into());
+        }
+        validate_capabilities(&head, support).map_err(SourceError::Incompatible)?;
+        if let (Some(wait), Some(version), Some(deadline), Some((request, _))) =
+            (wait, version, deadline, &request)
+        {
+            if head.position() == request.after && Instant::now() < deadline {
+                drop(view);
+                let recheck = (Instant::now() + wait.recheck).min(deadline);
+                wait.signal.wait_until(version, &stop, recheck)?;
+                continue;
+            }
+        }
+        break (view, head);
+    };
     policy(authorizer, scope)?;
     let mut body = Vec::new();
     if let Some((request, target)) = request {
@@ -287,8 +382,18 @@ impl<S: Read + Write> CapabilityRecordSession<S> {
             CapabilitySessionSource {
                 inner,
                 supported: self.supported,
+                open_kind: OPEN_CAP,
             },
         )
+    }
+    /// Select one standing page read at a time on a live-capable server.
+    /// Use with `begin_pass_with_page` to arm from the persisted checkpoint.
+    /// The host chooses this route explicitly and re-arms after applying.
+    /// An empty timeout or a refusal never advances durable progress.
+    pub fn live_parts(&self) -> (RecordSessionAuthorizer<S>, CapabilitySessionSource<S>) {
+        let (authorizer, mut source) = self.parts();
+        source.open_kind = LIVE_CAP;
+        (authorizer, source)
     }
     /// Actual request/reply wire counters, including metadata bytes.
     pub fn counters(&self) -> Result<WireCounters, RecordSessionError> {
@@ -302,12 +407,17 @@ impl<S: Read + Write> CapabilityRecordSession<S> {
 /// Correlated version1 source ports. Every read checks fresh metadata, including
 /// normal begin_pass post-checks; no SourceHead is cached as a grant/progress.
 pub struct CapabilitySessionSource<S> {
+    open_kind: u8,
     inner: RecordSessionSource<S>,
     supported: CapabilitySupport,
 }
 impl<S> CapabilitySessionSource<S> {
     pub(super) fn from_source(inner: RecordSessionSource<S>, supported: CapabilitySupport) -> Self {
-        Self { inner, supported }
+        Self {
+            inner,
+            supported,
+            open_kind: OPEN_CAP,
+        }
     }
 }
 pub(super) fn read_head<S: Read + Write>(
@@ -370,7 +480,11 @@ impl<S: Read + Write> CapabilitySessionSource<S> {
         } else {
             c.wire.counters.head_checks += 1;
         }
-        let kind = if target.is_some() { PAGE_CAP } else { OPEN_CAP };
+        let kind = if target.is_some() {
+            PAGE_CAP
+        } else {
+            self.open_kind
+        };
         let mut payload = prefix(self.supported);
         payload.extend_from_slice(&r.after.to_be_bytes());
         if let Some(n) = target {
@@ -818,6 +932,7 @@ mod tests {
                 panic!("unknown request version cannot acquire a source view")
             },
             Unsupported::view_head,
+            None,
         );
         assert!(matches!(
             result,

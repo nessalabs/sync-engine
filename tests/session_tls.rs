@@ -2428,3 +2428,109 @@ fn secure_follow_terminal_invalid_setup_closes_retained_socket() {
         }
     }
 }
+#[test]
+fn live_page_reaches_pinned_tls_receiver_direct_and_through_opaque_relay() {
+    use nessa_sync::replication::{
+        application::begin_pass_with_page,
+        domain::CapabilitySupport,
+        infrastructure::session::{
+            serve_live_record_session, CapabilityRecordSession, LiveRecordWait, RecordOperation,
+            RecordOperationAuthorizer,
+        },
+    };
+    struct ReadOperations;
+    impl RecordOperationAuthorizer for ReadOperations {
+        fn authorize_operation(&mut self, scope: &Scope, _: RecordOperation) -> Access {
+            Policy.authorize(scope)
+        }
+    }
+    let fixture = Fixture::new();
+    for relayed in [false, true] {
+        let path = fixture.0.join(format!("live-source-{relayed}.db"));
+        let mut writer = source(&path);
+        let listener = endpoint();
+        let target = listener.local_addr().unwrap();
+        let (addr, relay) = if relayed {
+            let (addr, task) = relay(target);
+            (addr, Some(task))
+        } else {
+            (target, None)
+        };
+        let signal = HintSignal::new();
+        let wait = LiveRecordWait::new(signal.clone(), DEADLINE / 4, DEADLINE / 2).unwrap();
+        let (ready, armed) = std::sync::mpsc::channel();
+        let identity = fixture.identity("server");
+        let peer = fixture.peer("client");
+        let server = thread::spawn(move || {
+            let (socket, _) = listener.accept().unwrap();
+            let mut tls =
+                TlsSessionIo::accept(tcp(socket), identity, peer, Instant::now() + DEADLINE)
+                    .unwrap();
+            let mut reads = 0;
+            let result = serve_live_record_session(
+                &mut tls,
+                1,
+                LIMITS,
+                &mut Policy,
+                &mut ReadOperations,
+                |_| {
+                    // First source is used for binding, second for the live request.
+                    reads += 1;
+                    if reads == 2 {
+                        ready.send(()).unwrap();
+                    }
+                    Ok(source(&path))
+                },
+                &wait,
+            );
+            match result {
+                Ok(()) => {}
+                Err(RecordSessionError::Io(error))
+                    if error.kind() == io::ErrorKind::UnexpectedEof => {}
+                result => panic!("unexpected live server result {result:?}"),
+            }
+        });
+        let publisher = thread::spawn(move || {
+            armed.recv_timeout(DEADLINE).unwrap();
+            writer.append(&id("new"), &[7; 3000]).unwrap();
+            signal.notify().unwrap();
+        });
+        let tls = TlsSessionIo::connect(
+            tcp(TcpStream::connect(addr).unwrap()),
+            ServerName::try_from("server.fixture.test").unwrap(),
+            fixture.identity("client"),
+            fixture.peer("server"),
+            Instant::now() + DEADLINE,
+        )
+        .unwrap();
+        let session =
+            CapabilityRecordSession::connect(tls, scope(), LIMITS, CapabilitySupport::current())
+                .unwrap();
+        let (mut auth, mut records) = session.live_parts();
+        let cache = fixture.0.join(format!("live-cache-{relayed}.db"));
+        let mut store = SqliteReplicaStore::open(&cache).unwrap();
+        let pass = begin_pass_with_page(
+            &scope(),
+            Limits::new(1, 3000, 3000).unwrap(),
+            &mut auth,
+            &mut records,
+            &mut store,
+        )
+        .unwrap();
+        assert_eq!(pass.position(), 1);
+        session.close().unwrap();
+        publisher.join().unwrap();
+        server.join().unwrap();
+        if let Some(relay) = relay {
+            let (up, down) = relay.join().unwrap();
+            assert!(up > 0 && down > 3000);
+        }
+        drop(store);
+        let mut store = SqliteReplicaStore::open(&cache).unwrap();
+        assert_eq!(store.checkpoint(&scope()).unwrap().unwrap().position(), 1);
+        assert_eq!(
+            store.read_after(&scope(), 0, 1, 3000).unwrap()[0].payload,
+            vec![7; 3000]
+        );
+    }
+}

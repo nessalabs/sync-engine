@@ -30,6 +30,7 @@ where
         policy,
         &mut factory,
         BoundHooks {
+            live: None,
             follow: None,
             #[cfg(feature = "tls")]
             artifact: None,
