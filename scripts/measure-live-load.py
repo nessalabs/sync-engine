@@ -202,10 +202,12 @@ def run_case(args, case, readers, cut, session):
     cadence = 1000 if pair else 40
     size = 256 if pair else 1024
     report = dict(workload=case, audience=readers, cut_reader=cut, session=session,
-                  count=count, cadence_ms=cadence, payload_bytes=size)
+                  count=count, cadence_ms=cadence, payload_bytes=size,
+                  history_page_kib=args.history_page_kib if pair and readers == 2 else None)
     with tempfile.TemporaryDirectory() as temp:
         command = [str(args.binary), "load", temp, case, str(count), str(cadence),
-                   str(size), str(readers), str(cut) if cut is not None else "none"]
+                   str(size), str(readers), str(cut) if cut is not None else "none",
+                   str(args.history_page_kib)]
         cpu_start = linux_cpu()
         child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True)
@@ -218,7 +220,7 @@ def run_case(args, case, readers, cut, session):
                 pacers = shared if pair else [Pacer(rate), Pacer(rate)]
                 hops.append(LoadLink(port, pacers))
             out, err = child.communicate("".join(f"127.0.0.1:{link.port}\n" for link in hops),
-                                         timeout=75 + count)
+                                         timeout=(180 if pair else 75) + count)
             report["exit"] = child.returncode
             if child.returncode:
                 raise RuntimeError(err[-2500:])
@@ -306,11 +308,14 @@ def main():
     parser.add_argument("--sessions", type=int, default=3)
     parser.add_argument("--pair-count", type=int, default=15)
     parser.add_argument("--fanout-count", type=int, default=60)
+    parser.add_argument("--history-page-kib", type=int, default=128)
     parser.add_argument("--no-interruptions", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if min(args.sessions, args.pair_count, args.fanout_count) < 1:
         parser.error("counts must be positive")
+    if not 16 <= args.history_page_kib <= 128:
+        parser.error("history pages must be between 16 and 128 KiB")
     if not args.no_interruptions and args.pair_count < 4:
         parser.error("interruption runs need at least four foreground updates")
     report = dict(revision=subprocess.check_output(["git", "rev-parse", "HEAD"],
@@ -318,6 +323,8 @@ def main():
                   environment=platform.platform(), machine=platform.machine(),
                   cpu_count=len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity")
                   else os.cpu_count(),
+                  nproc=int(subprocess.check_output(["nproc"], text=True).strip())
+                  if platform.system() == "Linux" else None,
                   dirty=bool(subprocess.check_output(["git", "status", "--porcelain"],
                                                       cwd=ROOT)),
                   rustc=subprocess.check_output(["rustc", "-V"], text=True).strip(),

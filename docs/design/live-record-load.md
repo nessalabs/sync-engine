@@ -26,12 +26,15 @@ Use the locked Rust dependencies and run workloads sequentially on one machine.
 ```sh
 cargo build --locked --release --all-features --example session_follow
 python3 scripts/measure-live-load.py --sessions 3 --output /tmp/live-record-load.json.gz
+python3 scripts/measure-live-load.py --workload pair --sessions 3 --no-interruptions --history-page-kib 64 --output /tmp/live-history-64.json.gz
 ```
 
 The paired workload sends 15 foreground commits of 256 bytes at one per second.
-The competing scope starts 8 MiB of backfill across 512 records. Separate
-interruption probes shut down either scope's TCP connection after the third
-foreground commit. The other scope must continue and converge.
+The competing scope starts 8 MiB of backfill across 512 records.
+The host can give history a smaller payload budget with the existing LivePage
+request limits. The paired comparison changes only that budget from 128 KiB
+to 64 KiB. Independent interruption probes shut down either scope's TCP
+connection after the third foreground commit. The other scope must continue and converge.
 
 The fanout workload sends 60 commits of 1,024 bytes at 25 commits per second.
 It runs with 1, 10, and 50 independently admitted readers, with all healthy

@@ -153,6 +153,7 @@ struct Reader {
     target: u64,
     progress: Arc<AtomicU64>,
     interrupted: Arc<AtomicBool>,
+    page_limits: Limits,
 }
 
 impl Reader {
@@ -180,7 +181,13 @@ impl Reader {
         .map_err(error)?;
         loop {
             let (mut auth, mut source) = session.live_parts();
-            match begin_pass_with_page(&self.scope, budget(), &mut auth, &mut source, &mut store) {
+            match begin_pass_with_page(
+                &self.scope,
+                self.page_limits,
+                &mut auth,
+                &mut source,
+                &mut store,
+            ) {
                 Ok(pass) if pass.position() >= self.target => {
                     session.close().map_err(error)?;
                     break;
@@ -207,15 +214,26 @@ impl Reader {
     }
 }
 
-pub(super) fn run(
-    dir: &Path,
-    mode: &str,
-    count: u64,
-    cadence: u64,
-    payload: usize,
-    readers: usize,
-    interrupt: Option<usize>,
-) -> Result<(), Error> {
+pub(super) struct Load<'a> {
+    pub mode: &'a str,
+    pub count: u64,
+    pub cadence: u64,
+    pub payload: usize,
+    pub readers: usize,
+    pub interrupt: Option<usize>,
+    pub history_page_kib: usize,
+}
+
+pub(super) fn run(dir: &Path, workload: Load<'_>) -> Result<(), Error> {
+    let Load {
+        mode,
+        count,
+        cadence,
+        payload,
+        readers,
+        interrupt,
+        history_page_kib,
+    } = workload;
     let pair = mode == "pair";
     if readers == 0
         || readers > 50
@@ -224,6 +242,7 @@ pub(super) fn run(
         || payload == 0
         || !matches!(mode, "fanout" | "pair")
         || (pair && readers > 2)
+        || !(16..=128).contains(&history_page_kib)
         || interrupt.is_some_and(|reader| reader >= readers || (pair && readers == 1))
     {
         return Err("invalid live load fixture parameters".into());
@@ -326,12 +345,24 @@ pub(super) fn run(
         let progress = Arc::new(AtomicU64::new(0));
         let interrupted = Arc::new(AtomicBool::new(false));
         reports.push((progress.clone(), interrupted.clone(), metrics, target));
+        let standard = budget();
+        let page_limits = if history {
+            Limits::new(
+                standard.max_records(),
+                history_page_kib * 1024,
+                standard.max_record_bytes(),
+            )
+            .map_err(error)?
+        } else {
+            standard
+        };
         let reader = Reader {
             scope,
             path: dir.join(format!("reader-{index}.db")),
             target,
             progress,
             interrupted,
+            page_limits,
         };
         let sender = sockets_tx.clone();
         receivers.push(thread::spawn(move || {

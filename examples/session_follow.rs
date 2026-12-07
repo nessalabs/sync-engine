@@ -640,7 +640,9 @@ fn run() -> Result<(), Error> {
             return samples::run(mode, Path::new(dir), workload, count.parse()?);
         }
     }
-    if let [_, command, dir, mode, count, cadence, payload, readers, cut] = args.as_slice() {
+    if let [_, command, dir, mode, count, cadence, payload, readers, cut, history_page_kib] =
+        args.as_slice()
+    {
         if command == "load" {
             let cut = if cut == "none" {
                 None
@@ -649,12 +651,15 @@ fn run() -> Result<(), Error> {
             };
             return load::run(
                 Path::new(dir),
-                mode,
-                count.parse()?,
-                cadence.parse()?,
-                payload.parse()?,
-                readers.parse()?,
-                cut,
+                load::Load {
+                    mode,
+                    count: count.parse()?,
+                    cadence: cadence.parse()?,
+                    payload: payload.parse()?,
+                    readers: readers.parse()?,
+                    interrupt: cut,
+                    history_page_kib: history_page_kib.parse()?,
+                },
             );
         }
     }
