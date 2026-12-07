@@ -207,10 +207,11 @@ def run_case(args, case, readers, cut, session):
     count = args.pair_count if pair else args.fanout_count
     cadence = 1000 if pair else 40
     size = 256 if pair else 1024
-    report = dict(workload=case, audience=readers, cut_reader=cut, session=session,
+    interrupt = None if args.drain_slow else cut
+    report = dict(workload=case, audience=readers, cut_reader=interrupt, session=session,
+                  shaped_slow_reader=cut if not pair else None,
                   count=count, cadence_ms=cadence, payload_bytes=size,
                   history_page_kib=args.history_page_kib if pair and readers == 2 else None)
-    interrupt = None if args.drain_slow else cut
     with tempfile.TemporaryDirectory() as temp:
         command = [str(args.binary), "load", temp, case, str(count), str(cadence),
                    str(size), str(readers), str(interrupt) if interrupt is not None else "none",
@@ -272,17 +273,19 @@ def grouped(cases):
     cells = {}
     for case in cases:
         if "error" not in case:
-            name = (case["workload"], case["audience"], case["cut_reader"])
+            name = (case["workload"], case["audience"], case["cut_reader"],
+                    case["shaped_slow_reader"])
             cells.setdefault(name, []).append(case)
     output = []
-    for (workload, audience, cut), cell in cells.items():
+    for (workload, audience, cut, slow), cell in cells.items():
         tracks = [reader for case in cell for reader in case["readers"]]
         links = [link for case in cell for link in case["links"]]
         latencies = [ms for case in cell for ms in case["healthy_elapsed_ms"]]
         expected = sum(case["healthy_expected"] for case in cell)
         commits = sum(case["count"] for case in cell)
         result = dict(
-            workload=workload, audience=audience, cut_reader=cut, sessions=len(cell),
+            workload=workload, audience=audience, cut_reader=cut, shaped_slow_reader=slow,
+            sessions=len(cell),
             expected=expected, observed=len(latencies), source_commits=commits,
             origin_source_views_per_commit=sum(r["source_views"] for r in tracks) / commits,
             origin_source_heads_per_commit=sum(r["source_heads"] for r in tracks) / commits,

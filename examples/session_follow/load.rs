@@ -310,6 +310,7 @@ pub(super) fn run(dir: &Path, workload: Load<'_>) -> Result<(), Error> {
                 if authenticate(&mut socket)? != 1 {
                     return Err("expected fixture reader".into());
                 }
+                socket.set_read_timeout(Some(Duration::from_secs(25)))?;
                 socket.set_write_timeout(Some(Duration::from_secs(25)))?;
                 let mut io = TcpSessionIo::new(socket)?;
                 let wait =
