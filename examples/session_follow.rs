@@ -1,4 +1,6 @@
 //! Owned loopback fixture for real polling/push comparisons; not production trust.
+#[path = "session_follow/load.rs"]
+mod load;
 #[path = "session_follow/samples.rs"]
 mod samples;
 use nessa_sync::replication::{
@@ -636,6 +638,29 @@ fn run() -> Result<(), Error> {
     if let [_, command, mode, dir, workload, count] = args.as_slice() {
         if command == "samples" {
             return samples::run(mode, Path::new(dir), workload, count.parse()?);
+        }
+    }
+    if let [_, command, dir, mode, count, cadence, payload, readers, cut, history_page_kib] =
+        args.as_slice()
+    {
+        if command == "load" {
+            let cut = if cut == "none" {
+                None
+            } else {
+                Some(cut.parse()?)
+            };
+            return load::run(
+                Path::new(dir),
+                load::Load {
+                    mode,
+                    count: count.parse()?,
+                    cadence: cadence.parse()?,
+                    payload: payload.parse()?,
+                    readers: readers.parse()?,
+                    interrupt: cut,
+                    history_page_kib: history_page_kib.parse()?,
+                },
+            );
         }
     }
     match args.get(1).map(String::as_str){Some("serve") if args.len()==4=>serve(PathBuf::from(&args[2]),args[3].parse()?,false),Some("serve-cap") if args.len()==4=>serve(PathBuf::from(&args[2]),args[3].parse()?,true),Some("bench") if args.len()==7=>bench(&args[2],address(&args[3])?,address(&args[4])?,Path::new(&args[5]),Duration::from_millis(args[6].parse()?)),Some("inspect") if args.len()==3=>{let(c,n,b)=inspect(Path::new(&args[2]))?;println!("{{\"checkpoint\":{c},\"records\":{n},\"payload_bytes\":{b},\"ordered_complete\":true}}");Ok(())},_=>Err("usage: session_follow serve SOURCE PORT | bench poll|push DATA_ADDR CONTROL_ADDR NEW_CACHE CADENCE_MS | inspect CACHE".into())}
