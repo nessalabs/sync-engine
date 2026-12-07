@@ -32,10 +32,9 @@ class MeasuredLink(links.Forwarder):
                 packet = links.frame(source)
                 with self.lock:
                     self.events.append((time.time_ns(), up, len(packet), packet[10]))
-                    if not up and packet[4:8] == b"NSR1" and packet[10] in (134, 135, 147) and packet[11] == 0:
-                        # The origin stages a single bounded reply. Total is repeated
-                        # across fragments and covers metadata plus encoded records.
-                        self.peak_batch = max(self.peak_batch, int.from_bytes(packet[40:44], "big"))
+                    staged = None if up else links.record_reply_staged_bytes(packet)
+                    if staged is not None:
+                        self.peak_batch = max(self.peak_batch, staged)
                 self.send(target, packet)
         except (EOFError, OSError):
             pass

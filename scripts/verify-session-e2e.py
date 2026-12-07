@@ -57,6 +57,14 @@ def frame(sock):
     return header + exact(sock, size)
 
 
+def record_reply_staged_bytes(packet):
+    """Declared encoded bytes from the first fragment of a record-page reply."""
+    if (len(packet) >= 44 and packet[4:8] == b"NSR1"
+            and packet[10] in (134, 135, 147) and packet[11] == 0):
+        return int.from_bytes(packet[40:44], "big")
+    return None
+
+
 def tune(sock):
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.settimeout(20)
