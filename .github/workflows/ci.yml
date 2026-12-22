@@ -186,6 +186,9 @@ jobs:
       - name: Finite receiver origin-epoch model and controls
         if: steps.changes.outputs.rust != 'false'
         run: python3 scripts/verify-origin-epoch-model.py --jar "$RUNNER_TEMP/tla2tools.jar"
+      - name: Finite publishing and shared log models and controls
+        if: steps.changes.outputs.rust != 'false'
+        run: python3 scripts/verify-publishing-models.py --jar "$RUNNER_TEMP/tla2tools.jar"
       - name: Public API documentation
         if: steps.changes.outputs.rust != 'false'
         env:

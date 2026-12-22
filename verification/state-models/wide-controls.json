@@ -1,0 +1,162 @@
+[
+  {
+    "owner": "shared-log",
+    "name": "let-an-earlier-session-write",
+    "rule": "EndsTheSame",
+    "from": "Fits(w) == ~dropped /\\ w.gen = owner",
+    "to": "Fits(w) == ~dropped"
+  },
+  {
+    "owner": "shared-log",
+    "name": "leave-no-tombstone",
+    "rule": "GoneStaysGone",
+    "from": "Fits(w) == ~dropped /\\ w.gen = owner",
+    "to": "Fits(w) == w.gen = owner"
+  },
+  {
+    "owner": "shared-log",
+    "name": "save-the-host-facts-in-a-second-write",
+    "rule": "FactsWithTheChange",
+    "from": "OwesWithTheChange == TRUE",
+    "to": "OwesWithTheChange == FALSE"
+  },
+  {
+    "owner": "shared-log",
+    "name": "copy-past-a-place-the-host-still-needs",
+    "rule": "OwedCanBeMade",
+    "from": "MayCopy == owed = {}",
+    "to": "MayCopy == TRUE"
+  },
+  {
+    "owner": "shared-log",
+    "name": "save-a-request-again-without-its-receipt",
+    "rule": "SavedOnce",
+    "from": "AskedBefore == receipt # 0",
+    "to": "AskedBefore == FALSE"
+  },
+  {
+    "owner": "shared-log",
+    "name": "show-a-change-before-it-is-saved",
+    "rule": "ShownIsKept",
+    "from": "  /\\ Send(Adds(Typed(p), gen)) /\\ mem' = mem \\cup {Typed(p)}\n  /\\ UNCHANGED <<stored, made, gen, open, texts, agent, conn, have, acked, access, told>>",
+    "to": "  /\\ Send(Adds(Typed(p), gen)) /\\ mem' = mem \\cup {Typed(p)}\n  /\\ have' = [q \\in People |-> IF conn[q] = gen THEN have[q] \\cup mem' ELSE have[q]]\n  /\\ UNCHANGED <<stored, made, gen, open, texts, agent, conn, acked, access, told>>"
+  },
+  {
+    "owner": "shared-log",
+    "name": "ack-before-the-store-answers",
+    "rule": "SavedIsKept",
+    "from": "  /\\ Send(Adds(Typed(p), gen)) /\\ mem' = mem \\cup {Typed(p)}\n  /\\ UNCHANGED <<stored, made, gen, open, texts, agent, conn, have, acked, access, told>>",
+    "to": "  /\\ Send(Adds(Typed(p), gen)) /\\ mem' = mem \\cup {Typed(p)}\n  /\\ acked' = [acked EXCEPT ![p] = {Typed(p)}]\n  /\\ UNCHANGED <<stored, made, gen, open, texts, agent, conn, have, access, told>>"
+  },
+  {
+    "owner": "shared-log",
+    "name": "stay-open-after-a-write-that-was-not-confirmed",
+    "rule": "EndsTheSame",
+    "from": "  /\\ write # None /\\ Close\n",
+    "to": "  /\\ write # None /\\ write' = None /\\ UNCHANGED <<gen, open, mem, texts, members>>\n"
+  },
+  {
+    "owner": "shared-log",
+    "name": "take-a-change-without-asking-for-access",
+    "rule": "NothingAfterAccessEnds",
+    "from": "MayTake(p) == p \\in asked",
+    "to": "MayTake(p) == TRUE"
+  },
+  {
+    "owner": "shared-log",
+    "name": "join-without-asking-for-access",
+    "rule": "NothingAfterAccessEnds",
+    "from": "/\\ Ready /\\ conn[p] # gen /\\ access[p]\n",
+    "to": "/\\ Ready /\\ conn[p] # gen\n"
+  },
+  {
+    "owner": "shared-log",
+    "name": "copy-while-a-write-is-on-its-way",
+    "rule": "CopyIsExact",
+    "from": "  /\\ Ready /\\ MayCopy",
+    "to": "  /\\ open /\\ MayCopy"
+  },
+  {
+    "owner": "shared-log",
+    "name": "make-an-owed-version-from-the-text-at-the-end",
+    "rule": "OwedCanBeMade",
+    "from": "TextAtOpen(n) == Kept(n)",
+    "to": "TextAtOpen(n) == Kept(Len(log))"
+  },
+  {
+    "owner": "shared-log",
+    "name": "change-the-text-before-an-edit-is-let-in",
+    "rule": "EndsTheSame",
+    "from": "TriedFirst == TRUE",
+    "to": "TriedFirst == FALSE"
+  },
+  {
+    "owner": "published-item",
+    "name": "forget-the-removal-when-wanted-again",
+    "rule": "PublishedIsThere",
+    "from": "BeforeSending == IF there = \"leaving\" THEN \"leaving\" ELSE \"maybe\"",
+    "to": "BeforeSending == \"maybe\"",
+    "bounds": {
+      "Failures": 2
+    }
+  },
+  {
+    "owner": "published-item",
+    "name": "let-an-old-write-to-the-store-land",
+    "rule": "PublishedIsThere",
+    "from": "StoreTakes(w) == w.ver = ver",
+    "to": "StoreTakes(w) == TRUE",
+    "bounds": {
+      "Changes": 3,
+      "LateWrites": 1
+    }
+  },
+  {
+    "owner": "published-item",
+    "name": "start-the-versions-over-when-an-item-is-gone",
+    "rule": "PublishedIsThere",
+    "from": "AfterGone(v) == v",
+    "to": "AfterGone(v) == 0",
+    "bounds": {
+      "Changes": 3,
+      "LateWrites": 1
+    }
+  },
+  {
+    "owner": "published-item",
+    "name": "overlook-an-entry-that-went-missing",
+    "rule": "CatchesUp",
+    "from": "MissingOrOld == shelf.copy < at",
+    "to": "MissingOrOld == FALSE",
+    "bounds": {
+      "Fades": 1
+    }
+  },
+  {
+    "owner": "published-item",
+    "name": "overlook-an-entry-nobody-knows",
+    "rule": "CatchesUp",
+    "from": "NotKnown == there = \"no\" /\\ shelf.copy # 0",
+    "to": "NotKnown == FALSE",
+    "bounds": {
+      "Fades": 1
+    }
+  },
+  {
+    "owner": "publishing-run",
+    "name": "leave-another-account-running",
+    "rule": "OwedStopsEnd",
+    "from": "  /\\ who # None /\\ who # a /\\ a \\notin owed /\\ phase[a] \\in",
+    "to": "  /\\ FALSE /\\ who # None /\\ who # a /\\ phase[a] \\in"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "go-on-after-the-log-refused-the-room-copy",
+    "rule": "NothingForgotten",
+    "from": "mirror' = {} /\\ unfit' = \"copy\"",
+    "to": "mirror' = copy.adds /\\ unfit' = \"no\"",
+    "bounds": {
+      "OutsideSaves": "TRUE"
+    }
+  }
+]
