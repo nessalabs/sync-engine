@@ -11,6 +11,6 @@ example = subprocess.run(['cargo', 'run', *FEATURES, '--quiet', '--example', 'pu
 result = json.loads(example.stdout)
 assert result == {
     'came_back': 1, 'published': 2, 'plan_says': 2, 'draft_is_there': False,
-    'key_version': 2, 'stopped': True, 'left_on_shelf': 0,
+    'key_version': 2, 'laptop_reads': 'second', 'stopped': True, 'left_on_shelf': 0,
 }, result
 print(json.dumps({'tests_passed': passed, 'example': result}, separators=(',', ':')))

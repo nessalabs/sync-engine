@@ -16,6 +16,8 @@ mod decisions;
 mod following;
 #[path = "publishing/leaving.rs"]
 mod leaving;
+#[path = "publishing/reading.rs"]
+mod reading;
 #[path = "publishing/resealing.rs"]
 mod resealing;
 #[path = "publishing/store.rs"]

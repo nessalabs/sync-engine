@@ -1,6 +1,6 @@
 # Publish to a remote shelf, and share one log between many writers
 
-**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Publishing is built, except reading another device's entries (step 4). Shared logs and carrying are built.
+**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). The engine's parts are built. nessa-agent takes them in steps 3, 5, 7, 8 and 10.
 
 ## User intent
 
@@ -187,7 +187,21 @@ The door that holds this has a **pass**. Whoever asks for a change takes one fir
 
 ### Reading what another device published
 
-`ShelfReader` lists devices, lists entries and reads any range of any file an entry holds, through `Packing::check` and the same `seen`. Nothing goes to disk. A read remembers the span it began in (which sign-in, which opening of the vault) and compares it at the end. If the span changed, it shows nothing, also when the same account is back.
+`ShelfReader` lists devices, lists a device's entries and reads any range of any file an entry holds. Nothing goes to disk. Its states are in [reading what another device published](../state/shelf-read.md).
+
+The host adds one port, [`Opening`](../../src/publishing/application/opening.rs):
+
+| It answers | Why the engine can't |
+| --- | --- |
+| Which key an entry names, whole or in a list | The engine can't read an entry |
+| What an entry says, after checking who made it and finding its key | As in `check`, which gets the key first because its callers hold it |
+| Which parts hold a file, and how large it is | What a file is, such as one version, is the host's |
+| Whether what was asked for in one session may be shown in another | Only the host knows that a vault was locked in between |
+
+- **The session.** A read compares it at the end and shows nothing when it changed, also when the same account is back. All that is held is from one session, so a host that doesn't call `forget` still shows nothing old.
+- **An older entry** than one seen before is never shown. `seen` is the same as the publisher's.
+- **One entry at a time.** A read that finds its part gone begins again with the entry the shelf has now, once.
+- **A list** counts what can't be read and shows the rest. A key that can't be opened now ends it instead, or a locked vault would look like broken entries.
 
 This does not use the engine's artifact fetching. That one stages one whole plain file and shows the newest version. A copy is read in ranges, in any version, and must leave nothing on disk.
 
@@ -325,15 +339,16 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | Model | What it follows | States |
 | --- | --- | --- |
 | [`PublishedItem`](../state/tla/PublishedItem.tla) | One item and its entry, with lost and late requests, a late write to the store, and a shelf that loses an entry | 1,643. Three wider runs, up to 893,039 |
+| [`ShelfRead`](../state/tla/ShelfRead.tla) | A read, sign-ins, forgetting, and a shelf that shows older entries. Two reads in the wider run | 877, and 560,780 wider |
 | [`PublishingRun`](../state/tla/PublishingRun.tla) | Turning on and off and leaving, for two accounts, also when the store can't be written | 1,319, and 5,873 wider |
 | [`SharedLog`](../state/tla/SharedLog.tla) | Two people, one agent request, two sessions, a saved copy and the host's facts | 74,518 |
 | [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,790. Four wider runs, up to 25,070 |
 
-`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 43 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
+`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 47 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 
-**Not in the models:** the newest revision seen and a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, `settle` without an answer, and the span of a read. Those are checked by tests that break every call in turn, which come with the code in steps 2, 6 and 9.
+**Not in the models:** a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, and `settle` without an answer. Those are checked by tests that break every call in turn, which come with the code in steps 2, 6 and 9.
 
 ## Where each rule goes
 

@@ -296,6 +296,7 @@ dependencies = [
  "sha2",
  "tokio",
  "yrs",
+ "zeroize",
 ]
 
 [[package]]

@@ -23,6 +23,7 @@ diagramLinks: {}
 | Artifact identity, manifest and availability | artifacts/mod.rs | [Artifacts](artifacts.md); artifact_contract example/tests |
 | Chunk validation, staging/publication coordination | artifacts/transfer.rs | [Transfer](transfer.md); ArtifactPublish and artifact_transfer tests |
 | Publishing decisions, publisher and its ports | publishing/domain, publishing/application | [One item](published-item.md), [turning on and off](publishing-run.md); tests that break every call |
+| Reader of other devices' entries and its port | publishing/application/reader.rs, opening.rs | [Reading](shelf-read.md); tests that break every call |
 | Memory publisher store and the check for a host's own | publishing/infrastructure | check_store |
 | Session, its ports, connections and limits | shared_log/domain, shared_log/application | [The log](shared-log.md); tests that break every call, with both merges |
 | Carrier between a log and a room | shared_log/domain/room.rs, shared_log/application/carry.rs | [Carrying it](shared-log-carry.md); every order of its steps with small numbers; a room that numbers changes, with the line cut at each step |
