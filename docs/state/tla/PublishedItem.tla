@@ -10,8 +10,10 @@ EXTENDS Naturals, TLC
 \* How often each thing may happen, and whether publishing is on to begin with.
 CONSTANTS TurnsOn, TurnsOff, Changes, Failures, Stops, Fades, LateWrites, StartsOn
 
-VARIABLES src, keep, phase, run, ask, there, at, job, shelf, net, other, left, slow
-vars == <<src, keep, phase, run, ask, there, at, job, shelf, net, other, left, slow>>
+VARIABLES src, keep, phase, run, ask, there, at, job, shelf, net, other, left,
+          ver, slow
+vars == <<src, keep, phase, run, ask, there, at, job, shelf, net, other, left,
+          ver, slow>>
 
 \* src: the item's change number. keep: whether it is wanted now;
 \* deleting it, leaving it out and giving it away all end that.
@@ -26,8 +28,10 @@ vars == <<src, keep, phase, run, ask, there, at, job, shelf, net, other, left, s
 \* net: requests on their way; a live one is the one job waits for.
 \* other: another device stopped this run and nobody turned them on again.
 \* left: how often each thing may still happen.
-\* slow: a write to disk whose answer the publisher gave up on, the change it
-\* says, 0 for none. The store refuses it once the item was written again.
+\* ver: how often the item was written. It never starts over, also when the item
+\* is gone. It is counted only where a write to disk can be late.
+\* slow: a write whose answer the publisher gave up on: the change c it says, 0
+\* for none, and the version it was made from. The store takes it only for that one.
 
 Idle == [st |-> "idle", c |-> 0, waits |-> FALSE, ans |-> <<>>]
 
@@ -37,7 +41,7 @@ Init ==
   /\ run = (IF StartsOn THEN 1 ELSE 0) /\ there = "no" /\ at = 0
   /\ ask = [id |-> 0, known |-> TRUE] /\ job = Idle
   /\ shelf = [run |-> run, open |-> StartsOn, start |-> 0, att |-> 0, rev |-> 0, copy |-> 0, faded |-> 0]
-  /\ net = {} /\ other = FALSE /\ slow = 0
+  /\ net = {} /\ other = FALSE /\ ver = 0 /\ slow = [c |-> 0, ver |-> 0]
   /\ left = [on |-> TurnsOn, off |-> TurnsOff, change |-> Changes,
               fail |-> Failures, stop |-> Stops, fade |-> Fades, late |-> LateWrites]
 
@@ -55,7 +59,8 @@ AfterOff(kept) == IF shelf.open THEN "stopping" ELSE "off"
 SaveFits(m) == shelf.open /\ m.run = shelf.run /\ m.rev = shelf.rev /\ m.att = shelf.att
 EndsAttempt == TRUE
 AfterRefusal == IF shelf.open THEN "starting" ELSE "off"
-LateIsRefused == TRUE
+StoreTakes(w) == w.ver = ver
+AfterGone(v) == v
 MissingOrOld == shelf.copy < at
 NotKnown == there = "no" /\ shelf.copy # 0
 
@@ -214,13 +219,15 @@ Saved ==
 
 \* The shelf saved it, and the write that says so gets no answer.
 SavedSlowly ==
-  /\ Answered("saving") /\ job.ans[1] = "done" /\ slow = 0 /\ Spend("late")
-  /\ slow' = job.c /\ job' = Idle
-  /\ UNCHANGED <<source, disk, shelf, net, other>>
+  /\ Answered("saving") /\ job.ans[1] = "done" /\ slow.c = 0 /\ Spend("late")
+  /\ slow' = [c |-> job.c, ver |-> ver] /\ job' = Idle
+  /\ UNCHANGED <<source, disk, shelf, net, other, ver>>
 
 SlowLands ==
-  /\ slow # 0 /\ slow' = 0
-  /\ IF phase = "on" THEN at' = slow /\ there' = "maybe" ELSE UNCHANGED <<at, there>>
+  /\ slow.c # 0 /\ slow' = [c |-> 0, ver |-> 0]
+  /\ IF phase = "on" /\ StoreTakes(slow)
+     THEN at' = slow.c /\ there' = "maybe" /\ ver' = ver + 1
+     ELSE UNCHANGED <<at, there, ver>>
   /\ UNCHANGED <<phase, run, ask, source, job, shelf, net, other, left>>
 
 Remove ==
@@ -265,7 +272,9 @@ WrittenAgain ==
 Others == Work \/ World \/ GiveUp \/ \E m \in net : Deliver(m)
 
 Next ==
-  \/ Others /\ slow' = IF LateIsRefused /\ WrittenAgain THEN 0 ELSE slow
+  \/ /\ Others /\ UNCHANGED slow
+     /\ ver' = IF LateWrites = 0 \/ ~WrittenAgain THEN ver
+               ELSE IF there' = "no" THEN AfterGone(ver + 1) ELSE ver + 1
   \/ SavedSlowly \/ SlowLands
 
 Spec ==

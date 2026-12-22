@@ -39,8 +39,8 @@ The room owns its order and its generation. The carrier's state is memory. After
 | --- | --- |
 | The answer to our change is lost | It is sent again under the same id, and the room keeps it once |
 | The carrier stops | It loads the room's saved copy and the changes after it. Merging the same change twice adds nothing |
-| That copy can't be opened | The room's content is replaced from the log, which has it all |
+| That copy can't be opened, or the log can't take it | The rest is still read. Then the room's content is replaced from the log. What was only in that copy is lost |
 | The room starts over | Nothing from the earlier generation counts any more |
-| Someone outside sends what the log can't take | The rest is still read. Then the room's content is replaced, and nothing that fits is lost |
+| Someone outside sends what the log can't take | The rest is still read. Then the room's content is replaced, and no other change is lost |
 
 **Not covered here:** the room's messages, its keys, and who may join. See the [design](../design/publishing-and-shared-logs.md#carrying-a-log-to-a-room-elsewhere).

@@ -32,6 +32,7 @@ WIDER = [
     ("published-item", {"Changes": 3, "LateWrites": 1}, []),
     ("publishing-run", {"TurnsOff": 1, "Failures": 1}, []),
     ("shared-log-carry", {"MaxLost": 2, "MaxGen": 3}, []),
+    ("shared-log-carry", {"OutsideSaves": "TRUE"}, []),
 ]
 
 

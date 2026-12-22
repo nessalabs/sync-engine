@@ -146,18 +146,23 @@ trait Shelf {                                     // every call takes the sessio
 trait Packing {
     type Held;                                    // for example a key's name
     type Key;                                     // for example the opened key
-    fn hold(owner, item) -> Held;       fn open(held) -> Key;       fn release(held);
-    fn plan(owner, item) -> (Change, Vec<Group>);   // most important first
-    fn read(part_plan) -> Plain;
-    fn seal_part(key, plain) -> Sealed; fn open_part(key, part, sealed) -> Plain;
-    fn seal_entry(key, place, revision, parts) -> Entry;
-    fn check(place, entry, key) -> Checked;       // Says(change, parts) | Untrusted
+    type Contents;                                // one snapshot of an item, or what an entry held
+    fn hold(owner, item) -> Held;   fn open(held) -> Key | Gone;   fn release(held);
+    fn plan(owner, item) -> (Change, Contents, Vec<Group>);   // most important first
+    fn read(contents, part_plan) -> Plain;
+    fn seal_part(key, place, plain) -> Sealed;    fn open_part(key, place, part, sealed) -> Plain;
+    fn seal_entry(key, place, revision, contents, parts) -> Entry;
+    fn check(place, entry) -> Says(Change, Contents, parts, Key) | Untrusted;
 }
+
+trait Accounts { type Session;  fn current() -> SignedIn(Session) | Nobody | CantTell; }
+
+trait Requests { fn new_id() -> RequestId; }          // from the host's randomness
 
 trait PublisherStore {
     type Owner; type Held; type By;
     fn standings() -> Vec<Standing<Owner>>;
-    fn change_standing(Changed<Standing<Owner>, By>, facts: Keep | ForgetWhatTheySay | ForgetAll);
+    fn change_standing(Changed<Standing<Owner>, By>, facts: Keep | ForgetWhatTheySay | ForgetEntries);
     fn item(account, item) -> Item<Held>;   fn items(account, after, most) -> Vec<Item<Held>>;
     fn write_item(account, run, Changed<Item<Held>, By>);
     fn refused(Refused<By>);
@@ -165,30 +170,34 @@ trait PublisherStore {
     fn saw(place, revision) -> bool;        fn seen(place) -> Option<Revision>;
 }
 
-struct Changed<T, By> { before: Version, to: T, cause: Cause, by: Option<By>, asked: Option<Asked>, at_ms: u64 }
+struct Changed<T, By> { before: Version, to: T, record: Option<Record<By>> }
+struct Record<By>    { cause: Cause, by: Option<By>, asked: Option<Asked>, at_ms: u64 }
 ```
 
-**What goes on record.** Most changes are the engine's own: the shelf answered, another device stopped the run, another account signed in, an item is gone. So the engine names the `Cause`. `by` is there only when a person asked, and it comes in with their request, also for `leave`. `refused` records something that didn't happen. It is written once until something changes.
+**What goes on record.** Most changes are the engine's own: the shelf answered, another device stopped the run, another account signed in, an item is gone. So the engine names the `Cause`. `by` is there only when a person asked, and it comes in with their request, also for `leave`. `refused` records something that didn't happen: what a person asked is recorded every time, and a step of the engine's own once until something changes. Writing down "maybe there" or "says 4" is bookkeeping. It has no cause and leaves no record.
 
 **What the store must do.** The engine's suite for a store checks each of these:
 
 - A `Changed` is one transaction: the new state, the record, and the id of the request that asked for it. If one can't be saved, none is.
-- It is refused unless `before` is the version saved now. This also stops a write whose answer was given up on, when it lands after a later one.
+- It is refused unless `before` is the version saved now. This also stops a write whose answer was given up on, when it lands after a later one. Versions of items come from one counter for each account that never starts over, also when an item's row is gone. Otherwise a late write could fit again.
 - An item is written only while the standing is on, for that run.
-- `ForgetAll` and `ForgetWhatTheySay` happen in the same transaction as the standing.
+- `ForgetEntries` and `ForgetWhatTheySay` happen in the same transaction as the standing. `ForgetEntries` says that nothing is on the shelf any more. It keeps `Held`.
 - Each beginning of a send or removal writes the item, also when it says the same as before, so that an older write can't fit any more.
 
 **Whose items.** `Owner` is given when publishing is turned on and saved with the run. Every call to `ItemSource` and `Packing` gets it from there, never from who is signed in at that moment.
 
 **The rest:**
 
-- `Held` is saved with the item before anything is sent, so a key that may exist is never forgotten. After the item is gone it is released.
+- **One snapshot.** `plan` reads the item once, and everything after it works from that `Contents`: the parts, and the entry that names them. So an entry can't say change 5 over the parts of change 4. `seal_entry` gets the parts that were really sent, which are fewer when the shelf was full. `check` gives back the `Contents` it opened, so that sealing again keeps names and types of an item whose source isn't here.
+- **What is held** has a life of its own. It is saved with the item before anything is sent, so a key that may exist is never forgotten. It survives publishing being turned off. An item that isn't wanted and still holds something has work left, also when nothing of it is on the shelf: release it, then write that down. If the process stops between those two and the item is wanted again, `open` answers `Gone`, and a new one is held.
+- **Who is signed in** has three answers. `CantTell` changes nothing: the round waits. `Nobody` and another session end what is in hand, and another account's run becomes a stop that is owed. The host calls `sign_in_changed()` after each sign-in and each sign-out, also one that failed.
+- `check` verifies the entry first, and only then finds and opens the key the entry names. It works the same for this device's entries and another's.
 - When the shelf says it is full, `plan`'s later groups are left out. If the first alone doesn't fit, the item rests and the others go on.
 - `Packing` may answer "not now", for example when a vault is locked. The publisher waits and forgets nothing.
 - `Shelf` names each refusal: another run, another attempt, another revision, full, slow down, signed out, unreachable, or something about this item. The publisher reads again after the first three and never overwrites blindly.
 - `seen` is the newest revision this device has seen of an entry. Anything older doesn't count, also after a new sign-in. After the shelf was restored from a backup, the publisher saves again until it is past it.
 - `was_asked` answers a person's request once: the same id gets the first answer, and with another ask it is refused.
-- The source needs no head. A round walks `list` in pages and compares numbers. A hint from the host only makes it look sooner.
+- The source needs no head. A round walks `list` in pages and compares numbers. A hint from the host only makes it look sooner, and never cuts short a wait that the shelf asked for.
 
 ### Sealing again
 
@@ -197,7 +206,7 @@ When a key is replaced, entries have to be sealed again, also those of a device 
 | Operation | What it does |
 | --- | --- |
 | `entries(session)` | Every entry on the shelf with what it was sealed under, for all devices of the account |
-| `reseal(place, from, to)` | Reads the entry, opens it with `from`, seals its parts and itself with `to`, and saves over the revision it read. Says so if it changed meanwhile. With the same key twice it only signs again |
+| `reseal(place, from, to)` | Reads the entry, opens it with `from`, seals its parts and the same `Contents` with `to`, and saves over the revision it read. Says so if it changed meanwhile. With the same key twice it only signs again |
 | `send_again(item, key)` | Sends this device's item from its source, for an entry nobody can open any more. Answers whether it was sent, or isn't kept here |
 
 Each takes a turn with ordinary sends, ends at a sign-out like everything else, and uses the shelf's run, attempt and revision, so a removal always wins.
@@ -249,10 +258,12 @@ The session never guesses. Its memory may be ahead of the log after a lost answe
 
 ```rust
 trait LogStore {
-    type Fact; type State; type Person;
-    fn claim(log) -> Claimed<State, Fact, Person>;    // a new session number, the copy, changes after it
-    fn write(log, session, Entry<Fact, Person>);
-    fn settle(log, session, Fact);                    // for example: that version was made
+    type Person;                                      // who holds a writer number
+    type Author;                                      // who made a change, and from where
+    type Fact; type State;
+    fn claim(log) -> Claimed<State, Author>;    // a new session number, the copy, changes after it
+    fn write(log, session, Entry<Author, Fact>);
+    fn settle(log, session, Fact);                    // for example: a version is owed here, or was made
     fn save_copy(log, session, at, bytes, Fact);
     fn receipt(log, person, request) -> Option<Receipt>;
     fn new_writer(log, session, person) -> WriterId;
@@ -266,27 +277,34 @@ trait Merged {
     fn content_bytes(&self) -> usize;             fn state(&self) -> Bytes;
     fn lacking(&self, have) -> Bytes;             fn inspect(&self, change) -> Inspected;
     fn merge(&mut self, change) -> Result<Option<Bytes>, Refusal>;
+    fn same_content(&self, other: &Self) -> bool;
+    type Edit;    fn edit(&mut self, edits: &[Edit]) -> Result<Option<Bytes>, Refusal>;
+    fn size_of(edits: &[Edit]) -> Growth;
 }
 ```
 
 ```rust
 LogSession::open(store, merge, access, limits, |place, &doc, &saved| ..)
-session.join(caller, have)                      session.change(connection, bytes)
-session.change_for(connection, Outside, bytes)  session.show(connection, Presence)
-session.append(Asked, Permission, |&mut doc| ..) -> Appended
-session.save_copy(Fact)     session.settle(Fact)     session.ask_again()     session.end(reason)
+session.join(caller, author, have, Seen | Unseen)   session.change(connection, bytes, Fact)
+session.change_for(connection, Outside, bytes, Fact)  session.show(connection, Presence)
+session.append(Asked, Permission, |&doc| -> Result<(edits, Fact), _>) -> Place
+session.read(|&doc| ..)     session.lacking(have)     session.settle(Fact)
+session.save_copy(Fact)     session.ask_again()       session.end(reason)
 ```
 
 - `write` takes one `Entry`: the change if there is one, its author, the receipt if it answers a request, and the host's `Fact`. All of it is one transaction. So is `save_copy` with its `Fact`: the copy removes the changes before it, and with them who made them, so the host saves there what it still needs, such as who typed since the last version.
 - `State` is what the host wants back from `claim`, for example the versions still owed and those authors.
 - **Reading the log.** `open` calls the host at each place with the text as it was there. A version that is owed at place 5 can be made only then, because afterwards the session holds the text at the end. No copy may pass a place the host still needs, so the text can always be had again after a restart.
-- **`append`** is for a change the host makes to the document itself, such as an agent's edit. The engine first looks for the receipt, then for room. It runs the closure on the document only if it is sure to fit, and otherwise on a trial copy first. If the closure or a limit refuses, the session's document is as before. If a write that began isn't confirmed, or the caller stops waiting halfway, the session ends. So nobody can join and see text that wasn't saved.
+- **`append`** is for a change the host makes to the document itself, such as an agent's edit. The engine first looks for the receipt. Then the closure looks at the document and answers with edits, or refuses. It can't change anything. The engine sizes the edits, tries them on a copy when they might not fit, applies them itself and saves. If a write that began isn't confirmed, or the caller stops waiting halfway, the session ends. So nobody can join and see text that wasn't saved. `append` returns the place as soon as the write is durable. Waiting for a version is the host's, after it let go of the permission.
+- **A version while the session is open**, for example because people typed for five minutes: the host takes the text with `read` and writes with `settle` that a version is owed there. It keeps the text in memory until the version is made. After a restart it gets that text from `open`.
+- `Person` and `Author` are apart because someone who typed offline may come back from another app: the person is the same, so the writer number is still theirs, and the change is saved with where it came from. The `Fact` of a change goes in the same write.
+- Someone who joins `Unseen` isn't shown to the others, such as a connection that only carries for people elsewhere.
 - `Permission` is either a caller for whom `Access` is asked, or one the host says it holds for as long as `append` runs.
 - `merge` answers *applied*, *nothing new*, *malformed*, *missing earlier changes*, *content not allowed* or *broken*. Only *broken* ends the session.
 - A receipt keeps a digest of what was asked. The same request gets its first answer, and the same id with another ask is refused.
 - `content_bytes` lets a change pass that makes a text shorter, also when it is over the limit.
 
-With the feature `yrs` the document type also has `text` and `splice` for each allowed text. The host reaches them in `open`'s and `append`'s closures, and in a document of its own that it opens through `Merge`.
+With the feature `yrs` the document type also gives the `text` of each allowed text, and an `Edit` names one, a place in it, how much goes and what comes. A host can open documents of its own through `Merge`.
 
 **Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. `show` can show several such people through one connection.
 
@@ -313,14 +331,18 @@ Someone who joins says what they hold and gets what they lack as of one place, i
 | The host tells it | It answers |
 | --- | --- |
 | Joined, with the room's generation, saved copy and end | Load the copy, go on from here, or this doesn't add up |
-| The copy, opened, or that it can't be opened | |
+| The copy, opened, and whether the log took it, or that it can't be opened | |
 | A change in order, opened, and whether the log took it | Next, known already, or a gap |
-| What the log has now | The bytes to send, or that both sides are the same |
-| Our change was placed, refused, or the connection ended | |
+| The log's content and what it has that the mirror lacks, both read at one moment | The bytes to send, that both sides are the same, or that they differ under the same numbers |
+| Our change was placed, refused, too large, or the connection ended | |
 | A copy is wanted | The mirror's bytes and the number they stand for |
-| | The content must be replaced, and up to which number |
+| Is it at the end? | Yes or no. The host needs it to read an old room to its end |
+| What does the room have? | The mirror's state, for `join` and `lacking` |
+| | The room's content must be replaced, and up to which number |
 
-So a copy can only be made from the mirror and never from the log's own state, which the room may not have yet. The room's messages, its keys, how long to wait, and moving a page between public and private stay with the host.
+An ordinary copy can only be made from the mirror and never from the log's own state, which the room may not have yet. A **replacement** is the opposite: it is made from the log, because then the mirror is what's wrong or a change is too large to send. It is asked for when the log couldn't take something, when a copy couldn't be opened, and when both sides hold different content under the same numbers, which only `same_content` can see. What was only in a copy that the log couldn't take is lost then. The log takes a copy whole or not at all.
+
+The room's messages, its keys, how long to wait, and moving a page between public and private stay with the host.
 
 ### Catching up by position
 
@@ -353,13 +375,13 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | [`PublishedItem`](../state/tla/PublishedItem.tla) | One item and its entry, with lost and late requests, a late write to the store, and a shelf that loses an entry | 1,643. Three wider runs, up to 893,039 |
 | [`PublishingRun`](../state/tla/PublishingRun.tla) | Turning on and off and leaving, for two accounts, also when the store can't be written | 1,319, and 5,873 wider |
 | [`SharedLog`](../state/tla/SharedLog.tla) | Two people, one agent request, two sessions, a saved copy and the host's facts | 74,518 |
-| [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,733, and 7,276 wider |
+| [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,790. Two wider runs, up to 7,731 |
 
-`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 39 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
+`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 41 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 
-**Not in the models:** the newest revision seen and a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, and the span of a read. Those are checked by tests that break every call in turn.
+**Not in the models:** the newest revision seen and a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, `settle` without an answer, and the span of a read. Those are checked by tests that break every call in turn.
 
 ## Where each rule goes
 
@@ -389,12 +411,12 @@ Each step merges alone. After each engine step nessa-agent moves its pin when it
 | --- | --- | --- | --- | --- |
 | 1 | engine | This page and the models | | |
 | 2 | engine | `Clock` and `Broken`, and `publishing`: decisions, publisher, leaving, stand-ins, the suite that breaks every call | | |
-| 3 | nessa-agent | Copies are sent by the publisher | In `nessa-copies-core`: `artifact.rs`, `standing.rs`, `waits.rs`. In `nessa-copies/src/application`: `standing.rs`, `door.rs`, `halt.rs`, `follower.rs`, `sending.rs`, `removing.rs`, `lock_again.rs`, `both_sides.rs`, `paging.rs`, and most of `control.rs` | A `version` column in `items`, for `before` |
+| 3 | nessa-agent | Copies are sent by the publisher | In `nessa-copies-core`: `artifact.rs`, `standing.rs`, `waits.rs`. In `nessa-copies/src/application`: `standing.rs`, `door.rs`, `halt.rs`, `follower.rs`, `sending.rs`, `removing.rs`, `lock_again.rs`, `both_sides.rs`, `paging.rs`, and most of `control.rs` | Same tables, same values. The version of an item is being added already |
 | 4 | engine | `ShelfReader` | | |
 | 5 | nessa-agent | Copies are read through it | `reading.rs`, `opening.rs` | Same |
 | 6 | engine | `shared_log`: merge port, session, stand-ins, a suite for a host's store, and `yrs` | | |
 | 7 | nessa-agent | The merge comes from the engine, for documents and rooms | `yrs_merge.rs`, `yrs_scan.rs`, `plain_merge.rs` | Same bytes |
-| 8 | nessa-agent | A live document is a `LogSession` with versions around it | `connection.rs`, about half of `session.rs`, the log half of `saved_log.rs` | A digest in `receipts`, if the documents thread hasn't added it by then |
+| 8 | nessa-agent | A live document is a `LogSession` with versions around it | `connection.rs`, about half of `session.rs`, the log half of `saved_log.rs` | Same tables, same values |
 | 9 | engine | `carry` | | |
 | 10 | nessa-agent | Rooms use it | `carry.rs` in `nessa-shared-docs-core`, `room.rs`, and what `carrier.rs` and `send.rs` do with the mirror | Nothing is saved |
 
@@ -410,7 +432,7 @@ Counted from nessa-agent's source, tests left out: about 3,050 lines of copies c
 
 ## Saved data
 
-Nobody has an earlier version installed, so no step converts saved data or reads an older format, in the engine or in a host. Two tables change, in steps 3 and 8, and are replaced outright. No request to a service changes. After a release those two would need a conversion, so these steps should come before it, or their two columns should.
+Nobody has an earlier version installed, so no step converts saved data or reads an older format, in the engine or in a host. As it looks now, no table and no request to a service has to change in any step, so this work doesn't have to be done before a release. If a table does turn out to need a change, the old one is replaced outright.
 
 ## Bounds
 

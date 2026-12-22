@@ -104,8 +104,19 @@
     "owner": "published-item",
     "name": "let-an-old-write-to-the-store-land",
     "rule": "PublishedIsThere",
-    "from": "LateIsRefused == TRUE",
-    "to": "LateIsRefused == FALSE",
+    "from": "StoreTakes(w) == w.ver = ver",
+    "to": "StoreTakes(w) == TRUE",
+    "bounds": {
+      "Changes": 3,
+      "LateWrites": 1
+    }
+  },
+  {
+    "owner": "published-item",
+    "name": "start-the-versions-over-when-an-item-is-gone",
+    "rule": "PublishedIsThere",
+    "from": "AfterGone(v) == v",
+    "to": "AfterGone(v) == 0",
     "bounds": {
       "Changes": 3,
       "LateWrites": 1
@@ -137,5 +148,15 @@
     "rule": "OwedStopsEnd",
     "from": "  /\\ who # None /\\ who # a /\\ a \\notin owed /\\ phase[a] \\in",
     "to": "  /\\ FALSE /\\ who # None /\\ who # a /\\ phase[a] \\in"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "go-on-after-the-log-refused-the-room-copy",
+    "rule": "NothingForgotten",
+    "from": "mirror' = {} /\\ unfit' = \"copy\"",
+    "to": "mirror' = copy.adds /\\ unfit' = \"no\"",
+    "bounds": {
+      "OutsideSaves": "TRUE"
+    }
   }
 ]

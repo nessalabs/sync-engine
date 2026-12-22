@@ -199,7 +199,7 @@
     "owner": "shared-log-carry",
     "name": "a-copy-that-skips-a-change",
     "rule": "CopyIsExact",
-    "from": "/\\ linked /\\ ~unfit /\\ held > copy.through",
+    "from": "/\\ linked /\\ unfit = \"no\" /\\ held > copy.through",
     "to": "/\\ linked /\\ held > copy.through"
   },
   {
@@ -227,7 +227,7 @@
     "owner": "shared-log-carry",
     "name": "take-a-copy-that-cannot-be-opened-as-empty",
     "rule": "NothingForgotten",
-    "from": "mirror' = {} /\\ unfit' = TRUE",
-    "to": "mirror' = {} /\\ unfit' = FALSE"
+    "from": "mirror' = {} /\\ unfit' = \"copy\"",
+    "to": "mirror' = {} /\\ unfit' = \"no\""
   }
 ]
