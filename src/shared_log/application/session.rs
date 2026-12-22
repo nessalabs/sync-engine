@@ -1,5 +1,6 @@
 //! What a session is, how it opens, saves and ends.
 
+use super::append::Reader;
 use super::connection::{Connection, Event};
 use super::document::{Document, NoRoom};
 use super::ports::{
@@ -86,6 +87,7 @@ pub struct LogSession<H: Host> {
     pub(super) log: Id,
     pub(super) limits: Limits,
     pub(super) number: SessionNumber,
+    pub(super) reader: Reader,
     pub(super) progress: Progress,
     pub(super) document: Document<H::Merge>,
     pub(super) holders: HashMap<WriterId, H::Person>,
@@ -112,8 +114,8 @@ pub(super) struct Save<H: Host> {
 }
 
 impl<H: Host> LogSession<H> {
-    /// Claims a log and reads it. `see` is shown the document at the saved copy and at
-    /// each place after it, because the text there can't be had later. Returns what the
+    /// Claims a log and reads it. `see` is shown the document at the saved copy, or empty
+    /// at place 0 when there is none, and at each place after it, because the text there can't be had later. Returns what the
     /// host saved for itself too.
     ///
     /// Ask first whether whoever wants it may see it: a claim ends the session before.
@@ -141,13 +143,13 @@ impl<H: Host> LogSession<H> {
         if let Some(copy) = copy {
             let merged = document.doc_mut().merge(&copy.bytes);
             merged.map_err(OpenProblem::Merge)?;
-            see(At {
-                place: copied,
-                doc: document.doc(),
-                author: None,
-                state: &state,
-            });
         }
+        see(At {
+            place: copied,
+            doc: document.doc(),
+            author: None,
+            state: &state,
+        });
         let mut since_copy = SinceCopy::default();
         for change in &changes {
             if !progress.reads(change.place) {
@@ -169,6 +171,7 @@ impl<H: Host> LogSession<H> {
             log,
             limits,
             number,
+            reader: Reader::new(),
             progress,
             document,
             holders: HashMap::new(),

@@ -78,7 +78,7 @@ mod cases {
         let mut authors = Vec::new();
         let opened = world.open_seeing(|at| authors.push(at.author.copied()));
         opened.await.unwrap();
-        assert_eq!(authors, [None, Some("mia")]);
+        assert_eq!(authors, [None, None, Some("mia")]);
     }
 
     pub async fn a_number_from_outside_belongs_to_whoever_used_it_first(merge: impl TestMerge) {

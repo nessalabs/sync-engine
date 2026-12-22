@@ -4,6 +4,7 @@ with_each_merge!(
     a_request_is_done_once,
     a_request_outlives_a_copy_and_a_restart,
     edits_for_an_older_text_are_refused,
+    edits_for_another_log_are_refused,
     edits_that_change_nothing_are_still_answered,
     edits_outside_the_text_are_refused_whole,
     only_who_may_write_is_let_in,
@@ -96,6 +97,24 @@ mod cases {
         let other = next.append(None, Permission::Held, written(seen)).await;
         assert_eq!(other, Err(Refusal::Moved), "it is of another session");
         assert_eq!(text(&mut next), "one!");
+    }
+
+    /// Two logs count their sessions and places apart, so both can be the same.
+    pub async fn edits_for_another_log_are_refused(merge: impl TestMerge) {
+        let (_, mut one) = World::with(merge.clone(), "one").await;
+        let (_, mut two) = World::with(merge, "two").await;
+        assert_eq!((one.number(), one.place()), (two.number(), two.place()));
+        let (seen, _) = one.read().unwrap();
+        assert_eq!(two.settle(seen, Fact::Owed).await, Err(Refusal::Moved));
+        let written = Written {
+            seen,
+            edits: vec![edit(0, 0, "x")],
+            author: None,
+            fact: Fact::Nothing,
+        };
+        let other = two.append(None, Permission::Held, written).await;
+        assert_eq!(other, Err(Refusal::Moved));
+        assert_eq!(text(&mut two), "two");
     }
 
     pub async fn edits_that_change_nothing_are_still_answered(merge: impl TestMerge) {

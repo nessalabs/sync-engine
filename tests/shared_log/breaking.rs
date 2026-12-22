@@ -182,12 +182,12 @@ mod cases {
             for window in [&mut self.ana, &mut self.ben] {
                 window.as_mut().unwrap().agrees(session).await;
             }
-            let mut last = 0;
+            let mut last = None;
             let mut next = self
                 .world
                 .open_seeing(|at| {
-                    assert!(at.place > last, "{what}");
-                    last = at.place;
+                    assert!(Some(at.place) > last, "{what}");
+                    last = Some(at.place);
                 })
                 .await
                 .unwrap();

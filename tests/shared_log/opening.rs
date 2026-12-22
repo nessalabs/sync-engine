@@ -4,6 +4,7 @@ use nessa_sync::shared_log::infrastructure::{check_store, PlainMerge, StoreSampl
 with_each_merge!(
     the_host_sees_the_text_at_every_place,
     a_copy_keeps_the_text_and_who_typed_after_it,
+    a_fact_about_the_empty_document_keeps_its_place,
     only_the_newest_session_writes,
     a_removed_log_stays_removed,
     a_log_that_cannot_be_read_is_not_opened,
@@ -28,6 +29,7 @@ mod cases {
         Entry, LogStore, MergeProblem, OpenProblem, Refusal, StoreProblem,
     };
     use nessa_sync::shared_log::domain::Ended;
+    use nessa_sync::shared_log::infrastructure::Noted;
 
     pub async fn the_host_sees_the_text_at_every_place(merge: impl TestMerge) {
         let (world, mut session) = World::with(merge, "1").await;
@@ -67,6 +69,23 @@ mod cases {
         world.rejoin(&mut session, &mut ana).await.unwrap();
         assert_eq!(ana.types(&mut session, "z").await, 102);
         assert_eq!(text(&mut session), format!("x{}z", "y".repeat(100)));
+    }
+
+    pub async fn a_fact_about_the_empty_document_keeps_its_place(merge: impl TestMerge) {
+        let world = World::new(merge);
+        let mut session = world.open().await;
+        let (seen, _) = session.read().unwrap();
+        session.settle(seen, Fact::Owed).await.unwrap();
+        write(&mut session, 0, 0, "x").await.unwrap();
+        let mut owed = Vec::new();
+        let opened = world.open_seeing(|at| {
+            let is_owed = |one: &Noted<Fact>| one.place == at.place && one.fact == Fact::Owed;
+            if at.state.iter().any(is_owed) {
+                owed.push((at.place, at.doc.body()));
+            }
+        });
+        opened.await.unwrap();
+        assert_eq!(owed, [(0, String::new())]);
     }
 
     pub async fn only_the_newest_session_writes(merge: impl TestMerge) {

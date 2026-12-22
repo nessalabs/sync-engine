@@ -2,14 +2,27 @@
 
 use super::ports::{Ask, Host, LogStore, Merge, Merged};
 use super::session::{LogSession, Refusal, Save};
-use crate::shared_log::domain::{Id, SessionNumber};
+use crate::shared_log::domain::Id;
 use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Tells sessions apart here, also those of different logs, whose own numbers can be
+/// the same.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Reader(u64);
+
+impl Reader {
+    pub(super) fn new() -> Self {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        Self(LAST.fetch_add(1, Ordering::Relaxed))
+    }
+}
 
 /// The document at one place in one session. What was worked out from it is refused
-/// once the document moved on.
+/// once the document moved on, and by any other session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Seen {
-    session: SessionNumber,
+    reader: Reader,
     place: u64,
 }
 
@@ -79,7 +92,7 @@ impl<H: Host> LogSession<H> {
 
     fn seen(&self) -> Seen {
         Seen {
-            session: self.number,
+            reader: self.reader,
             place: self.progress.place(),
         }
     }
