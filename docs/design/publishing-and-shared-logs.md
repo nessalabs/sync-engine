@@ -150,7 +150,7 @@ They are built, and [ports.rs](../../src/publishing/application/ports.rs) owns t
 - `ForgetEntries` and `ForgetWhatTheySay` happen in the same transaction as the standing. `ForgetEntries` says that nothing is on the shelf any more. It keeps `Held`.
 - Each beginning of a send or removal writes the item, also when it says the same as before, so that an older write can't fit any more.
 
-**Whose items.** `Owner` is given when publishing is turned on and saved with the run. Every call to `ItemSource` and `Packing` gets it from there, never from who is signed in at that moment.
+**Whose items.** `Owner` is given when publishing is turned on and saved with the run. Every call to `ItemSource` and `Packing` gets it from there, never from who is signed in at that moment. `ItemSource` gets the account too, so the host can keep which items are wanted apart for each account.
 
 **The rest:**
 

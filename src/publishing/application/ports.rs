@@ -114,13 +114,15 @@ pub trait Accounts<H: Host>: Send + Sync {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SourceUnavailable;
 
-/// The items of this device. The host decides which are wanted.
+/// The items of this device. The host decides which are wanted, and may decide it apart
+/// for each account.
 pub trait ItemSource<H: Host>: Send + Sync {
     /// The item's change number, or nothing when it isn't there, isn't this
     /// owner's or isn't to be published. A number never comes back for other
     /// contents.
     fn change_of(
         &self,
+        account: &Id,
         owner: &H::Owner,
         item: &Id,
     ) -> impl Future<Output = Result<Option<u64>, SourceUnavailable>> + Send;
@@ -129,6 +131,7 @@ pub trait ItemSource<H: Host>: Send + Sync {
     /// Fewer than `most` means that there are no more.
     fn list(
         &self,
+        account: &Id,
         owner: &H::Owner,
         after: Option<&Id>,
         most: usize,

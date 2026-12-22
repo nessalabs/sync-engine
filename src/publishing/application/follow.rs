@@ -143,8 +143,9 @@ impl<H: Host> Publisher<H> {
     /// is about this item.
     async fn one(&self, at: Following<'_, H>, id: &Id) -> Result<(), Halt> {
         let _working = self.door.working().await;
-        let change = self.ports.source.change_of(at.owner, id).await?;
-        let item = self.ports.store.item(at.session.account(), id).await?;
+        let account = at.session.account();
+        let change = self.ports.source.change_of(account, at.owner, id).await?;
+        let item = self.ports.store.item(account, id).await?;
         let done = match item.next(change) {
             ItemStep::Rest => return Ok(()),
             ItemStep::Remove => self.remove(at, item).await,

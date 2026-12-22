@@ -1,5 +1,5 @@
 use crate::helpers::{a_moment, bytes, publishes, runs, settle, turn_on, SEVEN_HOURS};
-use crate::toy::{id, signed_in, World, DESK, LAPTOP, ME, PERSON};
+use crate::toy::{id, place, signed_in, World, DESK, LAPTOP, ME, PERSON};
 use nessa_sync::broken::Fault;
 use nessa_sync::publishing::application::{
     Cause, Changed, PackingProblem, PublisherStore, Shelf, Turn, WhoIsIn, Why,
@@ -517,4 +517,22 @@ async fn both_sides_are_shown_in_order() {
             ("e", Some(1), None),
         ]
     );
+}
+
+#[tokio::test]
+async fn an_item_can_be_left_out_for_one_account_alone() {
+    let world = World::new();
+    world.source.write(PERSON, "a", "one");
+    world.source.write(PERSON, "b", "two");
+    world.source.leave_out("somebody-else", "a");
+    world.source.leave_out(ME, "b");
+    let publisher = publishes(&world).await;
+    assert_eq!((world.says("a"), world.says("b")), (Some(1), None));
+    world.source.leave_out(ME, "a");
+    let lost = world.shelf.entry_at(DESK, "a").unwrap().entry.key;
+    let to = world.packing.new_version(&lost.name);
+    let again = publisher.send_again(&place(DESK, "a"), &to).await;
+    assert_eq!(again, Ok(false));
+    settle(&publisher).await;
+    assert_eq!(world.shelf.held(), 0);
 }

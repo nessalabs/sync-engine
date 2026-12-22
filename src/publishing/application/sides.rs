@@ -54,7 +54,10 @@ impl<H: Host> Publisher<H> {
     ) -> Result<Sides<H::Held>, Halt> {
         let store = &self.ports.store;
         let wanted = match &standing.owner {
-            Some(owner) => self.ports.source.list(owner, after, PAGE).await?,
+            Some(owner) => {
+                let source = &self.ports.source;
+                source.list(&standing.account, owner, after, PAGE).await?
+            }
             None => Vec::new(),
         };
         let kept = store.items(&standing.account, after, PAGE).await?;

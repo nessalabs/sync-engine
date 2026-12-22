@@ -127,7 +127,8 @@ impl<H: Host> Publisher<H> {
         }
         if let Some(owner) = wish.owner {
             self.ports.packing.ready().await.map_err(Halt::from)?;
-            let readable = self.ports.source.list(owner, None, 1).await;
+            let source = &self.ports.source;
+            let readable = source.list(session.account(), owner, None, 1).await;
             readable.map_err(Halt::from)?;
             self.finish_stopping(&session).await?;
         }
