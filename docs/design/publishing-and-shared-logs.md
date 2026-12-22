@@ -102,6 +102,8 @@ stateDiagram-v2
   Leaving --> Says: wanted again, sent, and the shelf saved it
 ```
 
+If the shelf lost the entry, a removal finds nothing and ends no attempt. A save that another device had on its way can then still make an entry. It is one nobody here knows of, and the next comparison removes it.
+
 An item that is wanted again stays `Leaving` on disk until the new save is answered. Until then the removal may still arrive, so the entry the shelf shows isn't trusted, also after a restart.
 
 A failure that is about this item alone lets it rest until it changes or until the next comparison. Three failures in a row that might be the shelf's stop the round, and the next one begins after the last item tried.
@@ -120,6 +122,8 @@ stateDiagram-v2
   On --> Stopping: turned off, or the account left
   Stopping --> Off: seen closed
 ```
+
+Signing out always leaves through `leave`, which saves the stop. Another account that signs in without it is noticed by the next round. If the first one is back before that, nothing was published for anyone else meanwhile, and its run goes on.
 
 `Stopping` is saved work. It is done first when that account is back, and never under another account.
 
@@ -288,7 +292,7 @@ LogSession::open(store, merge, access, limits, |place, &doc, &saved| ..)
 session.join(caller, author, have, Seen | Unseen)   session.change(connection, bytes, Fact)
 session.change_for(connection, Outside, bytes, Fact)  session.show(connection, Presence)
 session.append(Asked, Permission, |&doc| -> Result<(edits, Fact), _>) -> Place
-session.read(|&doc| ..)     session.lacking(have)     session.settle(Fact)
+session.read(|&doc| ..)     session.lacking(have)     session.settle(|&doc| -> Fact)
 session.save_copy(Fact)     session.ask_again()       session.end(reason)
 ```
 
@@ -296,7 +300,7 @@ session.save_copy(Fact)     session.ask_again()       session.end(reason)
 - `State` is what the host wants back from `claim`, for example the versions still owed and those authors.
 - **Reading the log.** `open` calls the host at each place with the text as it was there. A version that is owed at place 5 can be made only then, because afterwards the session holds the text at the end. No copy may pass a place the host still needs, so the text can always be had again after a restart.
 - **`append`** is for a change the host makes to the document itself, such as an agent's edit. The engine first looks for the receipt. Then the closure looks at the document and answers with edits, or refuses. It can't change anything. The engine sizes the edits, tries them on a copy when they might not fit, applies them itself and saves. If a write that began isn't confirmed, or the caller stops waiting halfway, the session ends. So nobody can join and see text that wasn't saved. `append` returns the place as soon as the write is durable. Waiting for a version is the host's, after it let go of the permission.
-- **A version while the session is open**, for example because people typed for five minutes: the host takes the text with `read` and writes with `settle` that a version is owed there. It keeps the text in memory until the version is made. After a restart it gets that text from `open`.
+- **A version while the session is open**, for example because people typed for five minutes: `settle` shows the host the text and writes that a version is owed at that very place. No change is taken in between, so the text the host keeps in memory until the version is made is the one of that place. After a restart it gets that text from `open`.
 - `Person` and `Author` are apart because someone who typed offline may come back from another app: the person is the same, so the writer number is still theirs, and the change is saved with where it came from. The `Fact` of a change goes in the same write.
 - Someone who joins `Unseen` isn't shown to the others, such as a connection that only carries for people elsewhere.
 - `Permission` is either a caller for whom `Access` is asked, or one the host says it holds for as long as `append` runs.
@@ -306,7 +310,7 @@ session.save_copy(Fact)     session.ask_again()       session.end(reason)
 
 With the feature `yrs` the document type also gives the `text` of each allowed text, and an `Edit` names one, a place in it, how much goes and what comes. A host can open documents of its own through `Merge`.
 
-**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. `show` can show several such people through one connection.
+**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show` can show several such people through one connection.
 
 ### What the engine does, and what it leaves
 
@@ -381,7 +385,7 @@ Records in `replication` have positions, and so does a log. A live editor still 
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 
-**Not in the models:** the newest revision seen and a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, `settle` without an answer, and the span of a read. Those are checked by tests that break every call in turn.
+**Not in the models:** the newest revision seen and a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, `settle` without an answer, and the span of a read. Those are checked by tests that break every call in turn, which come with the code in steps 2, 6 and 9.
 
 ## Where each rule goes
 
