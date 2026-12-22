@@ -107,6 +107,26 @@ fn a_deletion_of_many_writers_is_not_guessed_too_small(merge: &impl TestMerge) {
     }
 }
 
+#[test]
+fn a_long_name_of_a_text_is_not_forgotten_in_the_guess() {
+    let name = "n".repeat(1_024);
+    let merge = YrsMerge::new([name.as_str()]);
+    let mut doc = merge.open(writer(4_000_000_000)).unwrap();
+    let before = weigh(&doc);
+    let first = TextEdit {
+        text: name,
+        ..edit(0, 0, "a")
+    };
+    let most = size_of(&doc, std::slice::from_ref(&first));
+    let change = doc.edit(&[first]).unwrap().unwrap();
+    assert!(weigh(&doc).1 <= before.1 + most.1);
+    let mut server = merge.open(writer(1)).unwrap();
+    let seen = server.inspect(&change).unwrap().adds;
+    let before = weigh(&server);
+    server.merge(&change).unwrap();
+    assert!(weigh(&server).1 <= before.1 + seen.state);
+}
+
 fn weigh(doc: &impl Merged) -> (usize, usize) {
     (doc.content_bytes(), doc.lacking(None).unwrap().len())
 }

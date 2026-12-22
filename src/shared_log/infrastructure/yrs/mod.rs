@@ -15,7 +15,9 @@ use scan::{scan, scan_state};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 const MOST_STATE_PER_CHANGE_BYTE: usize = 16;
-const MOST_STATE_PER_EDIT: usize = 128;
+/// The new item and up to two that it splits, a deleted range, and the writer. The first
+/// item in a text holds its name too.
+const MOST_STATE_PER_EDIT: usize = 160;
 /// Every letter may be another writer's, and each is a range of its own then.
 const MOST_STATE_PER_DELETED_BYTE: usize = 20;
 
@@ -171,7 +173,9 @@ impl Merged for YrsDoc {
         let content: usize = edits.iter().map(|edit| edit.insert.len()).sum();
         let deleted = edits.iter().map(|edit| edit.delete);
         let deleted = deleted.fold(0, usize::saturating_add);
-        let around = edits.len().saturating_mul(MOST_STATE_PER_EDIT);
+        let around = edits.iter().map(|edit| edit.text.len());
+        let around = around.fold(0, usize::saturating_add);
+        let around = around.saturating_add(edits.len().saturating_mul(MOST_STATE_PER_EDIT));
         let ranges = deleted.saturating_mul(MOST_STATE_PER_DELETED_BYTE);
         Growth {
             content,
