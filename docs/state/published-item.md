@@ -6,7 +6,7 @@ status: "implemented"
 summary: "A publisher writes down that an entry may be on the shelf before it sends anything, so an entry nobody remembers can't exist."
 parent: "sync"
 sources: ["src/publishing/domain/item.rs", "src/publishing/application/send.rs", "src/publishing/application/remove.rs", "src/publishing/application/follow.rs", "docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "4cb24a8a0c48ed9124a8d129fdc85f1444910148"
+sourceRevision: "357bc4d3ccb6bc2f6061287a206e53a8ce864902"
 diagramLinks: {}
 model:
   spec: tla/PublishedItem.tla

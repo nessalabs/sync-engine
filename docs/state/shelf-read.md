@@ -6,7 +6,7 @@ status: "implemented"
 summary: "A read shows something only in the session it began in, from one entry that isn't older than one seen before, and leaves nothing on disk."
 parent: "sync"
 sources: ["src/publishing/application/reader.rs", "src/publishing/application/opening.rs", "docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "bcde542baf2e97d83923d6ab8dc31ec7a76027c1"
+sourceRevision: "357bc4d3ccb6bc2f6061287a206e53a8ce864902"
 diagramLinks: {}
 model:
   spec: tla/ShelfRead.tla
