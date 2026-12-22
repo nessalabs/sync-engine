@@ -34,7 +34,7 @@ pub enum Event<Author> {
 /// Somebody elsewhere whom a connection shows.
 pub(super) struct Outsider<Author> {
     pub(super) author: Author,
-    pub(super) data: Option<Vec<u8>>,
+    pub(super) data: Vec<u8>,
 }
 
 pub(super) struct Connection<H: Host> {
@@ -61,7 +61,7 @@ impl<H: Host> Connection<H> {
             writer: *writer,
             by: one.author.clone(),
             here: true,
-            data: one.data.clone(),
+            data: Some(one.data.clone()),
         });
         self.is_shown
             .then(|| self.here())
@@ -114,7 +114,8 @@ impl<Author> Out<Author> {
         self.events.try_send(event).is_ok()
     }
 
-    /// Skips the event when much is waiting: the next one says it better.
+    /// For what somebody shows of themselves. It is skipped when much is waiting: the
+    /// next one says it better. Who comes and goes is sent, since nothing says it again.
     pub(super) fn show(&self, event: Event<Author>) {
         if self.events.capacity() > self.most / 2 {
             let _ = self.events.try_send(event);

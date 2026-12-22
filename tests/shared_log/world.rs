@@ -1,7 +1,7 @@
 use nessa_sync::broken::Broken;
 use nessa_sync::shared_log::application::{
-    Access, Ask, Asked, At, Event, Host, Joined, Joiner, LogSession, LogStore, Merge, Merged,
-    OpenProblem, Permission, Ports, Refusal, Written,
+    Access, Ask, Asked, At, Event, Events, Host, Joined, Joiner, LogSession, LogStore, Merge,
+    Merged, OpenProblem, Permission, Ports, Refusal, Written,
 };
 use nessa_sync::shared_log::domain::{Ended, Id, Limits, TextEdit, WriterId};
 use nessa_sync::shared_log::infrastructure::{MemoryStore, Noted, PlainDoc, YrsDoc, YrsMerge};
@@ -228,6 +228,15 @@ pub fn asked<'a>(request: &'a Id, what: &'a str) -> Asked<'a, &'static str> {
     }
 }
 
+/// What is told already.
+pub async fn next_now(events: &mut Events<&'static str>) -> Option<Event<&'static str>> {
+    tokio::select! {
+        biased;
+        event = events.next() => event,
+        () = std::future::ready(()) => None,
+    }
+}
+
 pub fn text<M: TestMerge>(session: &mut Session<M>) -> String {
     session.read().unwrap().1.body()
 }
@@ -266,11 +275,7 @@ impl<M: TestMerge> Window<M> {
     }
 
     pub async fn event(&mut self) -> Option<Event<&'static str>> {
-        tokio::select! {
-            biased;
-            event = self.joined.events.next() => event,
-            () = std::future::ready(()) => None,
-        }
+        next_now(&mut self.joined.events).await
     }
 
     /// Takes all that was told. Returns why the connection is over, if it is.

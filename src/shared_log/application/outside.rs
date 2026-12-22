@@ -1,6 +1,6 @@
 //! Changes that one connection brings for people elsewhere.
 
-use super::connection::{Connection, Event, Outsider};
+use super::connection::{Event, Outsider};
 use super::ports::{Host, LogStore, Merged};
 use super::session::{LogSession, Refusal};
 use crate::shared_log::domain::WriterId;
@@ -117,36 +117,53 @@ impl<H: Host> LogSession<H> {
         if !writer.is_outside() {
             return Err(Refusal::Invalid);
         }
-        if data.is_none() {
-            one.shows.remove(&writer);
-        } else if one.shows.len() < most || one.shows.contains_key(&writer) {
-            let outsider = Outsider {
-                author: author.clone(),
-                data: data.clone(),
-            };
-            one.shows.insert(writer, outsider);
-        } else {
+        let Some(data) = data else {
+            if one.shows.remove(&writer).is_some() {
+                self.tell_outside_left(connection, writer, author);
+            }
+            return Ok(());
+        };
+        if one.shows.len() >= most && !one.shows.contains_key(&writer) {
             return Err(Refusal::TooLarge);
+        }
+        let outsider = Outsider {
+            author: author.clone(),
+            data: data.clone(),
+        };
+        let is_new = !self.is_shown_outside(writer);
+        if let Some(one) = self.connections.get_mut(&connection) {
+            one.shows.insert(writer, outsider);
         }
         let event = Event::Presence {
             writer,
             by: author,
-            here: data.is_some(),
-            data,
+            here: true,
+            data: Some(data),
         };
-        self.show_presence(connection, &event);
+        if is_new {
+            self.tell(&event, Some(connection));
+        } else {
+            self.show_presence(connection, &event);
+        }
         Ok(())
     }
 
-    pub(super) fn outside_left(&self, gone: &Connection<H>) {
-        for (writer, outsider) in &gone.shows {
-            let left = Event::Presence {
-                writer: *writer,
-                by: outsider.author.clone(),
-                here: false,
-                data: None,
-            };
-            self.show_presence(gone.writer, &left);
+    fn is_shown_outside(&self, writer: WriterId) -> bool {
+        let mut all = self.connections.values();
+        all.any(|one| one.shows.contains_key(&writer))
+    }
+
+    /// Tells the others, unless another connection shows them still.
+    pub(super) fn tell_outside_left(&mut self, by: WriterId, writer: WriterId, author: H::Author) {
+        if self.is_shown_outside(writer) {
+            return;
         }
+        let left = Event::Presence {
+            writer,
+            by: author,
+            here: false,
+            data: None,
+        };
+        self.tell(&left, Some(by));
     }
 }

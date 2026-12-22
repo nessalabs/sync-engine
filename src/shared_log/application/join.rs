@@ -1,6 +1,6 @@
 //! Who is connected, and the changes they make.
 
-use super::connection::{Connection, Events, Out};
+use super::connection::{Connection, Event, Events, Out};
 use super::ports::{Ask, Host, LogStore, Merged};
 use super::session::{LogSession, Refusal, Save};
 use crate::shared_log::domain::{Ended, Piece, Pieces, WriterId};
@@ -70,6 +70,15 @@ impl<H: Host> LogSession<H> {
         let writer = store.new_writer(&self.log, self.number, &joiner.person);
         let writer = writer.await.map_err(|problem| self.fail(problem))?;
         self.holders.insert(writer, joiner.person.clone());
+        if joiner.is_shown {
+            let arrived = Event::Presence {
+                writer,
+                by: joiner.author.clone(),
+                here: true,
+                data: None,
+            };
+            self.tell(&arrived, None);
+        }
         let others = self.connections.values();
         let here = others.flat_map(Connection::everybody_here);
         let (out, events) = Out::open(self.limits.waiting_events, here.collect());
@@ -85,9 +94,6 @@ impl<H: Host> LogSession<H> {
             pieces: Pieces::default(),
             out,
         };
-        if connection.is_shown {
-            self.tell(&connection.here(), None);
-        }
         self.connections.insert(writer, connection);
         Ok(Joined {
             writer,
@@ -274,11 +280,13 @@ impl<H: Host> LogSession<H> {
         let Some(gone) = self.connections.remove(&connection) else {
             return;
         };
-        self.outside_left(&gone);
         let left = gone.is_shown.then(|| gone.gone());
         gone.out.end(why);
         if let Some(left) = left {
             self.tell(&left, None);
+        }
+        for (writer, outsider) in gone.shows {
+            self.tell_outside_left(connection, writer, outsider.author);
         }
     }
 

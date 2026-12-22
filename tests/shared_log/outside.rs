@@ -8,6 +8,9 @@ with_each_merge!(
     who_brings_it_must_be_allowed_to_write,
     people_outside_are_shown_and_leave_with_who_shows_them,
     however_many_are_here_whoever_joins_sees_them,
+    nobody_stays_shown_who_left,
+    somebody_new_is_told_also_while_much_waits,
+    somebody_two_connections_show_leaves_with_the_last,
 );
 
 mod cases {
@@ -222,6 +225,92 @@ mod cases {
             assert_eq!(one.event().await, event(false, None));
             assert_eq!(one.event().await, None);
         }
+    }
+
+    fn mia(data: Option<Vec<u8>>) -> ShownOutside<&'static str> {
+        ShownOutside {
+            author: "mia",
+            writer: WriterId::new(FIRST_OUTSIDE_WRITER),
+            data,
+        }
+    }
+
+    pub async fn nobody_stays_shown_who_left(merge: impl TestMerge) {
+        for by_itself in [false, true] {
+            for waiting in 2..7 {
+                let mut world = World::new(merge.clone());
+                world.limits.waiting_events = waiting;
+                let mut session = world.open().await;
+                let mut ben = world.join(&mut session, "ben").await;
+                let mut stays = stays(&mut session).await;
+                let carrier = stays.writer;
+                session.show_outside(carrier, mia(Some(vec![1]))).unwrap();
+                for _ in 0..2 {
+                    crate::world::write(&mut session, 0, 0, "x").await.unwrap();
+                    while crate::world::next_now(&mut stays.events).await.is_some() {}
+                    session.show_outside(carrier, mia(Some(vec![2]))).unwrap();
+                }
+                if by_itself {
+                    session.show_outside(carrier, mia(None)).unwrap();
+                } else {
+                    session.disconnect(carrier, Ended::Left);
+                }
+                let mut is_shown = None;
+                while let Some(event) = ben.event().await {
+                    match event {
+                        Event::Presence { here, .. } => is_shown = Some(here),
+                        Event::Ended(why) => {
+                            assert_eq!(why, Ended::Behind);
+                            is_shown = Some(false);
+                        }
+                        Event::Changed { .. } => {}
+                    }
+                }
+                assert_eq!(is_shown, Some(false), "{waiting}");
+            }
+        }
+    }
+
+    pub async fn somebody_new_is_told_also_while_much_waits(merge: impl TestMerge) {
+        let mut world = World::new(merge);
+        world.limits.waiting_events = 2;
+        let mut session = world.open().await;
+        let mut ben = world.join(&mut session, "ben").await;
+        let stays = stays(&mut session).await;
+        crate::world::write(&mut session, 0, 0, "x").await.unwrap();
+        session
+            .show_outside(stays.writer, mia(Some(vec![1])))
+            .unwrap();
+        assert!(matches!(ben.event().await, Some(Event::Changed { .. })));
+        let arrived = ben.event().await;
+        assert!(matches!(
+            arrived,
+            Some(Event::Presence {
+                by: "mia",
+                here: true,
+                ..
+            })
+        ));
+    }
+
+    pub async fn somebody_two_connections_show_leaves_with_the_last(merge: impl TestMerge) {
+        let (world, mut session) = World::with(merge, "one").await;
+        let mut ben = world.join(&mut session, "ben").await;
+        let (old, new) = (stays(&mut session).await, stays(&mut session).await);
+        session.show_outside(old.writer, mia(None)).unwrap();
+        assert_eq!(ben.event().await, None, "nobody was shown");
+        session
+            .show_outside(old.writer, mia(Some(vec![1])))
+            .unwrap();
+        session
+            .show_outside(new.writer, mia(Some(vec![2])))
+            .unwrap();
+        ben.catch_up().await;
+        session.disconnect(old.writer, Ended::Left);
+        assert_eq!(ben.event().await, None);
+        session.disconnect(new.writer, Ended::Left);
+        let left = ben.event().await;
+        assert!(matches!(left, Some(Event::Presence { here: false, .. })));
     }
 
     pub async fn however_many_are_here_whoever_joins_sees_them(merge: impl TestMerge) {

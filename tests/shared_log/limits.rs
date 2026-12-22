@@ -7,6 +7,7 @@ with_each_merge!(
     the_hosts_own_edits_are_held_to_what_the_document_may_weigh,
     only_so_many_connect,
     who_falls_behind_joins_again,
+    whoever_joins_is_not_shown_who_was_just_let_go,
     what_somebody_shows_has_a_most,
 );
 
@@ -161,6 +162,17 @@ mod cases {
         }
         ana.types(&mut session, "z").await;
         slow.agrees(&mut session).await;
+    }
+
+    pub async fn whoever_joins_is_not_shown_who_was_just_let_go(merge: impl TestMerge) {
+        let mut world = World::new(merge);
+        world.limits.waiting_events = 1;
+        let mut session = world.open().await;
+        let mut slow = world.join(&mut session, "ana").await;
+        assert_eq!(write(&mut session, 0, 0, "x").await, Ok(1));
+        let mut late = world.join(&mut session, "ben").await;
+        assert_eq!(slow.catch_up().await, Some(Ended::Behind));
+        assert_eq!(late.event().await, None);
     }
 
     pub async fn what_somebody_shows_has_a_most(merge: impl TestMerge) {

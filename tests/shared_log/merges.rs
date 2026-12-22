@@ -63,18 +63,47 @@ fn growth_is_never_guessed_too_small(merge: &impl TestMerge) {
         (0..4).map(|at| edit(at * 3, 0, "\u{e9}")).collect(),
     ];
     for edits in edits {
-        let before = weigh(&doc);
-        let most = size_of(&doc, &edits);
-        let change = doc.edit(&edits).unwrap().unwrap();
-        let after = weigh(&doc);
-        assert!(after.0 <= before.0 + most.0, "{edits:?}");
-        assert!(after.1 <= before.1 + most.1, "{edits:?}");
-        let seen = server.inspect(&change).unwrap().adds;
-        let before = weigh(&server);
-        server.merge(&change).unwrap();
-        let after = weigh(&server);
-        assert!(after.0 <= before.0 + seen.content, "{edits:?}");
-        assert!(after.1 <= before.1 + seen.state, "{edits:?}");
+        grows_no_more_than_guessed(&mut doc, &mut server, &edits);
+    }
+}
+
+fn grows_no_more_than_guessed(
+    doc: &mut impl TestDoc,
+    server: &mut impl TestDoc,
+    edits: &[TextEdit],
+) {
+    let before = weigh(doc);
+    let most = size_of(doc, edits);
+    let change = doc.edit(edits).unwrap().unwrap();
+    let after = weigh(doc);
+    assert!(after.0 <= before.0 + most.0, "{edits:?}");
+    assert!(after.1 <= before.1 + most.1, "{edits:?}");
+    let seen = server.inspect(&change).unwrap().adds;
+    let before = weigh(server);
+    server.merge(&change).unwrap();
+    let after = weigh(server);
+    assert!(after.0 <= before.0 + seen.content, "{edits:?}");
+    assert!(after.1 <= before.1 + seen.state, "{edits:?}");
+}
+
+/// Each letter is another writer's, so a deletion has a range for each.
+fn a_deletion_of_many_writers_is_not_guessed_too_small(merge: &impl TestMerge) {
+    for (each, cut) in [(1, 100), (3, 1), (3, 40), (3, 300)] {
+        let mut doc = merge.open(writer(4_000_000_000)).unwrap();
+        for more in 0..100 {
+            let mut one = merge.open(writer(4_100_000_000 + more)).unwrap();
+            one.merge(&doc.lacking(None).unwrap()).unwrap();
+            let at = one.body().len() / 2;
+            let typed = one.edit(&[edit(at, 0, &"x".repeat(each))]).unwrap();
+            doc.merge(&typed.unwrap()).unwrap();
+        }
+        let mut server = merge.open(writer(1)).unwrap();
+        server.merge(&doc.lacking(None).unwrap()).unwrap();
+        while !doc.body().is_empty() {
+            let cut = cut.min(doc.body().len());
+            let at = (doc.body().len() - cut) / 2;
+            grows_no_more_than_guessed(&mut doc, &mut server, &[edit(at, cut, "")]);
+        }
     }
 }
 
@@ -91,6 +120,8 @@ fn size_of<D: Merged<Edit = TextEdit>>(_: &D, edits: &[TextEdit]) -> (usize, usi
 fn neither_merge_guesses_growth_too_small() {
     growth_is_never_guessed_too_small(&PlainMerge);
     growth_is_never_guessed_too_small(&yjs());
+    a_deletion_of_many_writers_is_not_guessed_too_small(&PlainMerge);
+    a_deletion_of_many_writers_is_not_guessed_too_small(&yjs());
 }
 
 fn unhex(text: &str) -> Vec<u8> {

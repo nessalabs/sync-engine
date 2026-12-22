@@ -218,11 +218,12 @@ impl Merged for PlainDoc {
     }
 
     fn size_of(edits: &[TextEdit]) -> Growth {
-        let content = edits.iter().map(|edit| edit.insert.len()).sum();
-        let deleted: usize = edits.iter().map(|edit| edit.delete).sum();
+        let content: usize = edits.iter().map(|edit| edit.insert.len()).sum();
+        let deleted = edits.iter().map(|edit| edit.delete);
+        let deleted = deleted.fold(0, usize::saturating_add);
         Growth {
             content,
-            state: (content + deleted).saturating_mul(LONGEST_LINE),
+            state: content.saturating_add(deleted).saturating_mul(LONGEST_LINE),
         }
     }
 

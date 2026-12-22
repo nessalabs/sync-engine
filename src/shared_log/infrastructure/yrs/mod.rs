@@ -16,6 +16,8 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 const MOST_STATE_PER_CHANGE_BYTE: usize = 16;
 const MOST_STATE_PER_EDIT: usize = 128;
+/// Every letter may be another writer's, and each is a range of its own then.
+const MOST_STATE_PER_DELETED_BYTE: usize = 20;
 
 /// Makes Yjs documents that hold plain texts under fixed names, and nothing else. A
 /// change to anything else is refused, since the others would never see it.
@@ -167,10 +169,13 @@ impl Merged for YrsDoc {
 
     fn size_of(edits: &[TextEdit]) -> Growth {
         let content: usize = edits.iter().map(|edit| edit.insert.len()).sum();
+        let deleted = edits.iter().map(|edit| edit.delete);
+        let deleted = deleted.fold(0, usize::saturating_add);
         let around = edits.len().saturating_mul(MOST_STATE_PER_EDIT);
+        let ranges = deleted.saturating_mul(MOST_STATE_PER_DELETED_BYTE);
         Growth {
             content,
-            state: content.saturating_add(around),
+            state: content.saturating_add(around).saturating_add(ranges),
         }
     }
 
