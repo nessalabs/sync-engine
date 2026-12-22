@@ -12,6 +12,8 @@ diagramLinks: {}
 
 # Check tests and model limits
 
+Publishing is newer than that checkpoint. `python3 scripts/verify-publishing.py` breaks every call to the shelf, the packing, the source, the store and the accounts in each of six ways, and checks that the shelf still ends up right. Its two models are linked from [one item](published-item.md) and [turning on and off](publishing-run.md).
+
 Source checkpoint: `f2a05ef24fcff66df9d55e508539cec718e2d805`. The local macOS arm64 batch used isolated Rust 1.99.1 and passed all 20 commands: default/sqlite/transport/all-feature all-target tests, all-feature doctests, seven slice labs, generic record-server lab, artifact contract/transfer, wire-contract export, CI classifier tests, formatting, Clippy with warnings denied and warnings-denied Rustdoc.
 
 The four feature-matrix test commands passed 54 default, 101 SQLite, 58 transport and 115 all-feature cases; all-feature doctests passed four. These counts overlap across configurations; no failures or ignores were observed. See [exact commands and outcomes](../../verification/state-models/execution.json).

@@ -1,6 +1,6 @@
 # Publish to a remote shelf, and share one log between many writers
 
-**Status: proposed.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Nothing here is built yet, apart from the models.
+**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Publishing is built, except reading another device's entries (step 4). Shared logs and carrying are not built yet.
 
 ## User intent
 
@@ -129,61 +129,23 @@ Signing out always leaves through `leave`, which saves the stop. Another account
 
 ### Ports
 
-These are shapes, not final signatures. Every `fn` that waits is async.
+They are built, and [ports.rs](../../src/publishing/application/ports.rs) owns their exact form and what each side must keep to. `Host` collects the host's own types with its adapters:
 
-```rust
-trait ItemSource {
-    type Owner;                                   // whose items, saved with the run
-    fn change_of(&self, owner, item) -> Option<Change>;   // None: not wanted
-    fn list(&self, owner, after, most) -> Vec<(ItemId, Change)>;
-}
-
-trait Shelf {                                     // every call takes the session it is for
-    fn start(request) -> Run;       fn stop(run, request);      fn runs(after) -> Page<Run>;
-    fn begin(place, run, request) -> (Attempt, Option<Revision>);
-    fn entry(place) -> Option<Entry>;   fn entries(device, after) -> Page<Entry>;
-    fn put_part(place, run, attempt, digest, bytes);   fn part(place, digest) -> Bytes;
-    fn save(place, run, attempt, after: Option<Revision>, entry) -> Revision;
-    fn remove(place, revision, request);
-}
-
-trait Packing {
-    type Held;                                    // for example a key's name
-    type Key;                                     // for example the opened key
-    type Contents;                                // one snapshot of an item, or what an entry held
-    fn hold(owner, item) -> Held;   fn open(held) -> Key | Gone;   fn release(held);
-    fn plan(owner, item) -> (Change, Contents, Vec<Group>);   // most important first
-    fn read(contents, part_plan) -> Plain;
-    fn seal_part(key, place, plain) -> Sealed;    fn open_part(key, place, part, sealed) -> Plain;
-    fn seal_entry(key, place, revision, contents, parts) -> Entry;
-    fn check(place, entry) -> Says(Change, Contents, parts, Key) | Untrusted;
-}
-
-trait Accounts { type Session;  fn current() -> SignedIn(Session) | Nobody | CantTell; }
-
-trait Requests { fn new_id() -> RequestId; }          // from the host's randomness
-
-trait PublisherStore {
-    type Owner; type Held; type By;
-    fn standings() -> Vec<Standing<Owner>>;
-    fn change_standing(Changed<Standing<Owner>, By>, facts: Keep | ForgetWhatTheySay | ForgetEntries);
-    fn item(account, item) -> Item<Held>;   fn items(account, after, most) -> Vec<Item<Held>>;
-    fn write_item(account, run, Changed<Item<Held>, By>);
-    fn refused(Refused<By>);
-    fn was_asked(Asked) -> bool;
-    fn saw(place, revision) -> bool;        fn seen(place) -> Option<Revision>;
-}
-
-struct Changed<T, By> { before: Version, to: T, record: Option<Record<By>> }
-struct Record<By>    { cause: Cause, by: Option<By>, asked: Option<Asked>, at_ms: u64 }
-```
+| Port | What it is for |
+| --- | --- |
+| `Accounts` | Who is signed in: somebody, nobody, or it can't be told now |
+| `ItemSource` | The change number of an item, and a list of the wanted ones |
+| `Shelf` | Runs, attempts, parts, entries. It says what a shelf must promise |
+| `Packing` | Reads an item once, holds and opens its key, seals, signs, checks |
+| `PublisherStore` | Standings, items, records, requests, and the newest revision seen |
+| `Requests`, `Clock` | Ids for requests, and the time |
 
 **What goes on record.** Most changes are the engine's own: the shelf answered, another device stopped the run, another account signed in, an item is gone. So the engine names the `Cause`. `by` is there only when a person asked, and it comes in with their request, also for `leave`. `refused` records something that didn't happen: what a person asked is recorded every time, and a step of the engine's own once until something changes. Writing down "maybe there" or "says 4" is bookkeeping. It has no cause and leaves no record.
 
-**What the store must do.** The engine's suite for a store checks each of these:
+**What the store must do.** `check_store` runs a host's own store through each of these:
 
 - A `Changed` is one transaction: the new state, the record, and the id of the request that asked for it. If one can't be saved, none is.
-- It is refused unless `before` is the version saved now. This also stops a write whose answer was given up on, when it lands after a later one. Versions of items come from one counter for each account that never starts over, also when an item's row is gone. Otherwise a late write could fit again.
+- It is refused unless `before` is the version saved now. This also stops a write whose answer was given up on, when it lands after a later one. Versions of items come from one counter for each account that never starts over, also when an item's row is gone. An item that is gone keeps a version too, or a late first write could bring it back. One number for each account is enough for that: the version at which it last forgot an item, which every item without a row then has.
 - An item is written only while the standing is on, for that run.
 - `ForgetEntries` and `ForgetWhatTheySay` happen in the same transaction as the standing. `ForgetEntries` says that nothing is on the shelf any more. It keeps `Held`.
 - Each beginning of a send or removal writes the item, also when it says the same as before, so that an older write can't fit any more.
@@ -194,11 +156,11 @@ struct Record<By>    { cause: Cause, by: Option<By>, asked: Option<Asked>, at_ms
 
 - **One snapshot.** `plan` reads the item once, and everything after it works from that `Contents`: the parts, and the entry that names them. So an entry can't say change 5 over the parts of change 4. `seal_entry` gets the parts that were really sent, which are fewer when the shelf was full. `check` gives back the `Contents` it opened, so that sealing again keeps names and types of an item whose source isn't here.
 - **What is held** has a life of its own. It is saved with the item before anything is sent, so a key that may exist is never forgotten. It survives publishing being turned off. An item that isn't wanted and still holds something has work left, also when nothing of it is on the shelf: release it, then write that down. If the process stops between those two and the item is wanted again, `open` answers `Gone`, and a new one is held.
-- **Who is signed in** has three answers. `CantTell` changes nothing: the round waits. `Nobody` and another session end what is in hand, and another account's run becomes a stop that is owed. The host calls `sign_in_changed()` after each sign-in and each sign-out, also one that failed.
+- **Who is signed in** has three answers. `CantTell` changes nothing: the round waits. `Nobody` and another session end what is in hand, and another account's run becomes a stop that is owed. A host that holds its own connection open treats them the same way: not known keeps it, nobody ends it at once. The host calls `sign_in_changed()` after each sign-in and each sign-out, also one that failed.
 - `check` verifies the entry first, and only then finds and opens the key the entry names. It works the same for this device's entries and another's.
-- When the shelf says it is full, `plan`'s later groups are left out. If the first alone doesn't fit, the item rests and the others go on.
+- When the shelf says it is full, `plan`'s later groups are left out. If the first alone doesn't fit, the item rests, a new attempt gives back the room its parts took, and the others go on.
 - `Packing` may answer "not now", for example when a vault is locked. The publisher waits and forgets nothing.
-- `Shelf` names each refusal: another run, another attempt, another revision, full, slow down, signed out, unreachable, or something about this item. The publisher reads again after the first three and never overwrites blindly.
+- `Shelf` names each refusal: another run, something else that is no longer the newest (the attempt, the revision, a key), full, slow down, signed out, unreachable, or something about this item. The publisher reads again after the first two and never overwrites blindly.
 - `seen` is the newest revision this device has seen of an entry. Anything older doesn't count, also after a new sign-in. After the shelf was restored from a backup, the publisher saves again until it is past it.
 - `was_asked` answers a person's request once: the same id gets the first answer, and with another ask it is refused.
 - The source needs no head. A round walks `list` in pages and compares numbers. A hint from the host only makes it look sooner, and never cuts short a wait that the shelf asked for.

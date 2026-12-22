@@ -2,11 +2,11 @@
 id: "publishing-run"
 title: "Turn publishing on and off"
 kind: "statechart"
-status: "proposed"
+status: "implemented"
 summary: "Each turning on is a run named by the shelf. A run that wasn't stopped before a sign-out stays owed, and only its own account can stop it."
 parent: "sync"
-sources: ["docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "876ea7de4b17ef75ecf0fe81fafd225ae7821069"
+sources: ["src/publishing/domain/standing.rs", "src/publishing/application/runs.rs", "src/publishing/application/leave.rs", "src/publishing/application/ask.rs", "docs/design/publishing-and-shared-logs.md"]
+sourceRevision: "32aa7e2f4ad8d359cd47b435875ee11adfb7d084"
 diagramLinks: {}
 model:
   spec: tla/PublishingRun.tla
