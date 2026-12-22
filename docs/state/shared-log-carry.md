@@ -6,7 +6,7 @@ status: "implemented"
 summary: "A carrier takes a room's changes one number at a time and has at most one of its own waiting, so both sides end the same after any loss."
 parent: "sync"
 sources: ["src/shared_log/domain/room.rs", "src/shared_log/application/carry.rs", "docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "876ea7de4b17ef75ecf0fe81fafd225ae7821069"
+sourceRevision: "454fa6c1f724d38d2cb3e0595fd7b6e88fc3b8f3"
 diagramLinks: {}
 model:
   spec: tla/SharedLogCarry.tla
