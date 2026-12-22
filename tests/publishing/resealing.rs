@@ -233,3 +233,23 @@ async fn sealing_many_again_ends_when_signing_out() {
     assert_eq!(sealing.await.unwrap(), (ended, ended));
     assert_eq!(desk.shelf.held(), 0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_list_of_entries_ends_when_somebody_else_signs_in() {
+    for leaves in [true, false] {
+        let (desk, publisher) = desk().await;
+        desk.shelf.faults.break_next(1, Fault::HangBefore);
+        let listing = tokio::spawn({
+            let publisher = publisher.clone();
+            async move { publisher.entries().await.map(|entries| entries.len()) }
+        });
+        crate::helpers::a_moment().await;
+        if leaves {
+            publisher.leave(&signed_in(ME, DESK), None).await;
+        } else {
+            desk.signs_in(&publisher, Some(signed_in("somebody-else", DESK)));
+        }
+        let ended = tokio::time::timeout(STUCK, listing).await;
+        assert!(ended.expect("it ended").unwrap().is_err());
+    }
+}

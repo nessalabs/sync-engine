@@ -16,8 +16,11 @@ impl<H: Host> Publisher<H> {
     /// # Errors
     /// When nobody is signed in or the shelf can't be read.
     pub async fn entries(&self) -> Result<Vec<Listed<H::Summary>>, Why> {
-        let session = self.signed_in().await?.ok_or(Why::SignIn)?;
-        Ok(self.listed(&session, None).await?)
+        let work = async {
+            let session = self.signed_in().await?.ok_or(Halt::wait(Why::SignIn))?;
+            self.listed(&session, None).await
+        };
+        Ok(self.door.until_interrupted(work).await?)
     }
 
     /// Seals an entry's parts and contents with `to`, over the revision it read. The

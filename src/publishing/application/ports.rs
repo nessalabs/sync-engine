@@ -235,8 +235,10 @@ pub enum ShelfProblem {
 /// What a shelf must keep to, because the publisher rests on it:
 /// - Starting raises the run and opens it. Stopping closes it and removes the
 ///   device's entries, only when it names the open run.
-/// - Beginning raises the attempt, and drops parts that no entry uses. A part or a save counts only with the open run
+/// - Beginning raises the attempt. A part or a save counts only with the open run
 ///   and the newest attempt, and a save also only with the newest revision.
+/// - Beginning and saving drop the item's parts that its entry doesn't use, so what
+///   was put there in vain takes no room from other items.
 /// - Saving and removing raise the revision by one. Revisions never start over.
 /// - A removal ends the attempt. Stopping a run ends every attempt in it.
 /// - The same request id gets the first answer again for as long as the host's
@@ -308,7 +310,8 @@ pub trait Shelf<H: Host>: Send + Sync {
         part: &H::Part,
     ) -> impl Future<Output = Result<Vec<u8>, ShelfProblem>> + Send;
 
-    /// Saves the entry over revision `after` and answers the new revision.
+    /// Saves the entry over revision `after`, drops parts it doesn't use, and answers
+    /// the new revision.
     #[allow(clippy::too_many_arguments)]
     fn save(
         &self,
