@@ -9,6 +9,9 @@ with_each_merge!(
     people_outside_are_shown_and_leave_with_who_shows_them,
     however_many_are_here_whoever_joins_sees_them,
     nobody_stays_shown_who_left,
+    many_who_come_and_go_at_once_leave_nobody_behind,
+    who_comes_and_goes_is_told_in_its_place,
+    a_crowd_has_a_most_too,
     somebody_new_is_told_also_while_much_waits,
     somebody_two_connections_show_leaves_with_the_last,
 );
@@ -268,6 +271,86 @@ mod cases {
                 }
                 assert_eq!(is_shown, Some(false), "{waiting}");
             }
+        }
+    }
+
+    fn outsider(more: u32, data: Option<Vec<u8>>) -> ShownOutside<&'static str> {
+        ShownOutside {
+            writer: WriterId::new(FIRST_OUTSIDE_WRITER + more),
+            ..mia(data)
+        }
+    }
+
+    pub async fn many_who_come_and_go_at_once_leave_nobody_behind(merge: impl TestMerge) {
+        let world = World::new(merge);
+        let most = u32::try_from(world.limits.shown_outside).unwrap();
+        let mut session = world.open().await;
+        let mut ben = world.join(&mut session, "ben").await;
+        let stays = stays(&mut session).await;
+        let carrier = stays.writer;
+        crate::world::write(&mut session, 0, 0, "x").await.unwrap();
+        for more in 0..most {
+            let shown = outsider(more, Some(vec![1]));
+            session.show_outside(carrier, shown).unwrap();
+        }
+        crate::world::write(&mut session, 0, 0, "y").await.unwrap();
+        session.disconnect(carrier, Ended::Left);
+        for expected in [true, false] {
+            assert!(matches!(ben.event().await, Some(Event::Changed { .. })));
+            for more in 0..most {
+                let number = WriterId::new(FIRST_OUTSIDE_WRITER + more);
+                let told = ben.event().await;
+                assert!(
+                    matches!(told, Some(Event::Presence { writer, here, .. })
+                        if writer == number && here == expected),
+                    "{more} {told:?}"
+                );
+            }
+        }
+        assert_eq!(ben.event().await, None);
+    }
+
+    pub async fn who_comes_and_goes_is_told_in_its_place(merge: impl TestMerge) {
+        let world = World::new(merge);
+        let mut session = world.open().await;
+        let mut ben = world.join(&mut session, "ben").await;
+        let stays = stays(&mut session).await;
+        let carrier = stays.writer;
+        let mut told = Vec::new();
+        for shown in [Some(1), Some(2), None, Some(3), Some(4)] {
+            let shown = mia(shown.map(|data| vec![data]));
+            session.show_outside(carrier, shown).unwrap();
+        }
+        crate::world::write(&mut session, 0, 0, "x").await.unwrap();
+        session.show_outside(carrier, mia(Some(vec![5]))).unwrap();
+        while let Some(event) = ben.event().await {
+            told.push(match event {
+                Event::Presence { data, .. } => data,
+                _ => Some(vec![]),
+            });
+            if told.len() == 5 {
+                session.show_outside(carrier, mia(Some(vec![6]))).unwrap();
+            }
+        }
+        let expected = [Some(2), None, Some(4)].map(|data| data.map(|one| vec![one]));
+        let after = [vec![], vec![5], vec![6]].map(Some);
+        assert_eq!(told, [expected, after].concat());
+    }
+
+    /// Two that wait, each with at most two people.
+    pub async fn a_crowd_has_a_most_too(merge: impl TestMerge) {
+        for (many, is_behind) in [(4, false), (5, true)] {
+            let mut world = World::new(merge.clone());
+            world.limits.waiting_events = 2;
+            let mut session = world.open().await;
+            let mut ben = world.join(&mut session, "ben").await;
+            let carrier = carrier(&mut session).await;
+            for more in 0..many {
+                let shown = outsider(more, Some(vec![1]));
+                session.show_outside(carrier, shown).unwrap();
+            }
+            let ended = ben.catch_up().await;
+            assert_eq!(ended, is_behind.then_some(Ended::Behind));
         }
     }
 

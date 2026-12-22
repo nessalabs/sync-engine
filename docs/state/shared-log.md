@@ -6,7 +6,7 @@ status: "implemented"
 summary: "One session writes a log at a time. A change is checked, saved together with what the host records about it, and only then shown."
 parent: "sync"
 sources: ["src/shared_log/domain/progress.rs", "src/shared_log/application/session.rs", "src/shared_log/application/join.rs", "src/shared_log/application/append.rs", "docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "454fa6c1f724d38d2cb3e0595fd7b6e88fc3b8f3"
+sourceRevision: "1061e1d182d339b8fc51fcee9048f66feb4e0449"
 diagramLinks: {}
 ---
 
