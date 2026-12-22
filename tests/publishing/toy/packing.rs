@@ -1,6 +1,8 @@
-use super::{Notes, Toy};
+use super::{Notes, SignedIn, Toy};
 use nessa_sync::broken::Broken;
-use nessa_sync::publishing::application::{OnShelf, Packing, PackingProblem, Place, Plan, Says};
+use nessa_sync::publishing::application::{
+    FileInEntry, Listed, OnShelf, Opened, Opening, Packing, PackingProblem, Place, Plan, Says, Why,
+};
 use nessa_sync::publishing::domain::Id;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +47,12 @@ pub struct Entry {
     pub parts: Vec<Part>,
     pub signed_by: u32,
     signature: String,
+}
+
+/// What the shelf's list says of an entry: all of it, since entries are small here.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Summary {
+    pub entry: Entry,
 }
 
 impl Entry {
@@ -139,6 +147,34 @@ impl ToyPacking {
 
     pub fn locks(&self) -> Arc<Mutex<Locks>> {
         self.locks.clone()
+    }
+
+    /// Opens an entry with the key it names, when the list or the shelf didn't change it.
+    async fn open_named(
+        &self,
+        place: &Place,
+        revision: u64,
+        entry: Entry,
+        known: Option<Arc<Key>>,
+    ) -> Answer<Option<(Arc<Key>, Entry)>> {
+        let place = place.clone();
+        if !self.locks.lock().unwrap().accepts(&place, revision, &entry) {
+            return Ok(None);
+        }
+        let key = match known {
+            Some(key) => key,
+            None => {
+                let name = entry.key.clone();
+                self.call(move |locks| {
+                    let is_there = locks.versions.contains_key(&name.name);
+                    is_there
+                        .then(|| Arc::new(name))
+                        .ok_or(PackingProblem::Unavailable("no_key"))
+                })
+                .await?
+            }
+        };
+        Ok((*key == entry.key).then_some((key, entry)))
     }
 
     pub fn answer_with(&self, problem: Option<PackingProblem>) {
@@ -371,5 +407,70 @@ impl Packing<Toy> for ToyPacking {
             Ok(locks.accepts(&place, revision, &entry).then_some(says))
         })
         .await
+    }
+}
+
+/// Opens entries of the account's other devices. Its lists hold whole entries.
+impl Opening<Toy> for ToyPacking {
+    type KeyName = Key;
+    type Row = u64;
+    type File = usize;
+
+    fn may_go_on(&self, before: &SignedIn, now: &SignedIn) -> Result<(), Why> {
+        if before.sign_in != now.sign_in {
+            Err(Why::SignIn)
+        } else if before.vault != now.vault {
+            Err(Why::Host("vault_locked"))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn key_of_listed(&self, summary: &Summary) -> Key {
+        summary.entry.key.clone()
+    }
+
+    fn key_of(&self, entry: &Entry) -> Key {
+        entry.key.clone()
+    }
+
+    async fn open_listed(
+        &self,
+        listed: &Listed<Summary>,
+        known: Option<Arc<Key>>,
+    ) -> Answer<Option<Opened<Toy, u64>>> {
+        let entry = listed.summary.entry.clone();
+        let opened = self.open_named(&listed.place, listed.revision, entry, known);
+        Ok(opened.await?.map(|(key, entry)| Opened {
+            key,
+            what: entry.contents.change,
+        }))
+    }
+
+    async fn open_entry(
+        &self,
+        place: &Place,
+        entry: &OnShelf<Entry>,
+        known: Option<Arc<Key>>,
+    ) -> Answer<Option<Opened<Toy, Says<Toy>>>> {
+        let opened = self.open_named(place, entry.revision, entry.entry.clone(), known);
+        Ok(opened.await?.map(|(key, entry)| Opened {
+            key,
+            what: Says {
+                change: entry.contents.change,
+                contents: entry.contents,
+                parts: entry.parts,
+            },
+        }))
+    }
+
+    fn find(&self, says: &Says<Toy>, version: &usize) -> Option<FileInEntry> {
+        let mut versions = says.contents.versions.iter();
+        let bytes = versions.find(|one| one.0 == *version)?.1;
+        Some(FileInEntry {
+            parts: range_of(&says.contents, *version)?,
+            bytes: bytes as u64,
+            part_bytes: PART_BYTES as u64,
+        })
     }
 }

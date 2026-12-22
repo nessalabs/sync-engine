@@ -10,7 +10,7 @@ publish = false
 default = []
 sqlite = ["dep:rusqlite"]
 transport = []
-publishing = ["dep:tokio"]
+publishing = ["dep:tokio", "dep:zeroize"]
 shared_log = ["dep:tokio"]
 yrs = ["shared_log", "dep:yrs"]
 tls = ["transport", "dep:rustls"]
@@ -20,6 +20,7 @@ rusqlite = { version = "=0.40.2", features = ["bundled"], optional = true }
 sha2 = "=0.10.9"
 tokio = { version = "1.47", default-features = false, features = ["sync"], optional = true }
 yrs = { version = "0.28.2", optional = true }
+zeroize = { version = "1", default-features = false, features = ["alloc"], optional = true }
 rustls = { version = "=0.23.46", default-features = false, features = ["std", "ring"], optional = true }
 
 [dev-dependencies]

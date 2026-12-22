@@ -15,6 +15,7 @@ JAR_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 OWNERS = {
     "published-item": "PublishedItem",
     "publishing-run": "PublishingRun",
+    "shelf-read": "ShelfRead",
     "shared-log": "SharedLog",
     "shared-log-carry": "SharedLogCarry",
 }
@@ -31,6 +32,7 @@ WIDER = [
     ),
     ("published-item", {"Changes": 3, "LateWrites": 1}, []),
     ("publishing-run", {"TurnsOff": 1, "Failures": 1}, []),
+    ("shelf-read", {"Reads": "{1, 2}", "MaxSpans": 3, "MaxRevisions": 3, "MaxForgets": 2}, []),
     ("shared-log-carry", {"MaxLost": 2, "MaxGen": 3}, []),
     ("shared-log-carry", {"OutsideSaves": "TRUE"}, []),
     ("shared-log-carry", {"SlowSwap": "TRUE", "TooLarge": "TRUE"}, []),

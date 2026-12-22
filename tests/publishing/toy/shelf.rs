@@ -1,4 +1,4 @@
-use super::packing::{digest, Entry, Locks, Part};
+use super::packing::{digest, Entry, Locks, Part, Summary};
 use super::{id, SignedIn, Toy};
 use nessa_sync::broken::Broken;
 use nessa_sync::publishing::application::{
@@ -35,6 +35,8 @@ pub struct ToyShelf {
     account: Id,
     locks: Arc<Mutex<Locks>>,
     kept: Arc<Mutex<Kept>>,
+    listed_as: Mutex<Option<SignedIn>>,
+    problem: Mutex<Option<ShelfProblem>>,
 }
 
 fn at(place: &Place) -> At {
@@ -131,6 +133,8 @@ impl ToyShelf {
             account: id(account),
             locks,
             kept: Arc::default(),
+            listed_as: Mutex::default(),
+            problem: Mutex::default(),
         }
     }
 
@@ -170,6 +174,26 @@ impl ToyShelf {
         self.kept.lock().unwrap().entries.remove(&at);
     }
 
+    /// Answers every call with this problem.
+    pub fn answer_with(&self, problem: Option<ShelfProblem>) {
+        *self.problem.lock().unwrap() = problem;
+    }
+
+    /// Names another account or device in its lists than was asked for.
+    pub fn list_as(&self, whose: Option<SignedIn>) {
+        *self.listed_as.lock().unwrap() = whose;
+    }
+
+    /// Changes one sealed part of an entry.
+    pub fn change_part(&self, device: &str, item: &str, nth: usize) {
+        let part = self.entry_at(device, item).unwrap().entry.parts[nth]
+            .digest
+            .clone();
+        let mut kept = self.kept.lock().unwrap();
+        let parts = kept.parts.get_mut(&(id(device), id(item))).unwrap();
+        parts.get_mut(&part).unwrap()[0] ^= 1;
+    }
+
     pub fn backup(&self) -> Kept {
         self.kept.lock().unwrap().clone()
     }
@@ -197,12 +221,16 @@ impl ToyShelf {
         if session.account != self.account {
             return Err(ShelfProblem::SignedOut);
         }
+        let problem = *self.problem.lock().unwrap();
         let (kept, locks) = (self.kept.clone(), self.locks.clone());
         self.faults
             .call(
                 ShelfProblem::Unreachable,
                 ShelfProblem::Malformed,
-                move || work(&mut kept.lock().unwrap(), &locks.lock().unwrap()),
+                move || match problem {
+                    Some(problem) => Err(problem),
+                    None => work(&mut kept.lock().unwrap(), &locks.lock().unwrap()),
+                },
             )
             .await
     }
@@ -258,6 +286,7 @@ impl Shelf<Toy> for ToyShelf {
                 let one = OpenRun {
                     device: device.clone(),
                     run: run.0,
+                    entries: kept.entries.keys().filter(|at| at.0 == *device).count() as u64,
                 };
                 (device.as_str().to_owned(), one)
             });
@@ -305,8 +334,9 @@ impl Shelf<Toy> for ToyShelf {
         session: &SignedIn,
         device: Option<&Id>,
         after: Option<&str>,
-    ) -> Answer<Page<Listed<(String, u32, u32)>>> {
+    ) -> Answer<Page<Listed<Summary>>> {
         let (account, device) = (self.account.clone(), device.cloned());
+        let listed_as = self.listed_as.lock().unwrap().clone();
         let after = after.map(str::to_owned);
         self.call(session, move |kept, _| {
             let mine = kept
@@ -314,7 +344,6 @@ impl Shelf<Toy> for ToyShelf {
                 .iter()
                 .filter(|(at, _)| device.as_ref().is_none_or(|device| at.0 == *device));
             let mine = mine.map(|(at, one)| {
-                let key = &one.entry.key;
                 let listed = Listed {
                     place: Place {
                         account: account.clone(),
@@ -322,11 +351,20 @@ impl Shelf<Toy> for ToyShelf {
                         item: at.1.clone(),
                     },
                     revision: one.revision,
-                    summary: (key.name.clone(), key.version, one.entry.signed_by),
+                    summary: Summary {
+                        entry: one.entry.clone(),
+                    },
                 };
                 (format!("{}/{}", at.0.as_str(), at.1.as_str()), listed)
             });
-            Ok(page(mine.collect(), after.as_deref()))
+            let mut found = page(mine.collect(), after.as_deref());
+            if let Some(whose) = listed_as {
+                for one in &mut found.items {
+                    one.place.account = whose.account.clone();
+                    one.place.device = whose.device.clone();
+                }
+            }
+            Ok(found)
         })
         .await
     }

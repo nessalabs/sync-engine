@@ -5,7 +5,7 @@ use super::ports::{Host, OpenRun, Page, Shelf, ShelfProblem};
 use super::publisher::Publisher;
 use crate::publishing::domain::Id;
 
-const MOST_RUN_PAGES: usize = 100;
+pub(super) const MOST_RUN_PAGES: usize = 100;
 pub(super) const MOST_ENTRY_PAGES: usize = 2_000;
 
 pub(super) struct Pages {

@@ -175,6 +175,34 @@
     "to": "WritesFirst(a) == TRUE"
   },
   {
+    "owner": "shelf-read",
+    "name": "use-what-an-earlier-session-opened",
+    "rule": "OpenedInTheSameSpan",
+    "from": "MayUse(h) == h.span = span",
+    "to": "MayUse(h) == TRUE"
+  },
+  {
+    "owner": "shelf-read",
+    "name": "take-an-entry-older-than-one-seen",
+    "rule": "NeverOlderThanSeen",
+    "from": "MayTake(r) == r >= seen",
+    "to": "MayTake(r) == TRUE"
+  },
+  {
+    "owner": "shelf-read",
+    "name": "put-back-what-was-forgotten",
+    "rule": "NothingStaysAfterForgetting",
+    "from": "MayHold(i) == reads[i].forgets = forgets",
+    "to": "MayHold(i) == TRUE"
+  },
+  {
+    "owner": "shelf-read",
+    "name": "show-what-was-asked-for-before-a-sign-out",
+    "rule": "ShownOnlyInItsSpan",
+    "from": "MayShow(i) == reads[i].span = span",
+    "to": "MayShow(i) == TRUE"
+  },
+  {
     "owner": "shared-log-carry",
     "name": "count-a-change-before-the-log-has-it",
     "rule": "OutsideIsKept",

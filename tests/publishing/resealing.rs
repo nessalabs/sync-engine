@@ -1,5 +1,5 @@
 use crate::helpers::{bytes, publishes, settle, Publisher, SEVEN_HOURS};
-use crate::toy::{place, signed_in, World, DESK, LAPTOP, ME, PERSON};
+use crate::toy::{place, signed_in, Key, World, DESK, LAPTOP, ME, PERSON};
 use nessa_sync::broken::{Fault, EVERY_FAULT};
 use nessa_sync::publishing::application::{Place, WhoIsIn, Why};
 use nessa_sync::publishing::domain::Trouble;
@@ -31,7 +31,7 @@ async fn another_device_seals_the_entries_again() {
     let (desk, publisher) = desk().await;
     let other = desk.beside(LAPTOP).publisher();
     let entries = other.entries().await.unwrap();
-    let (name, version, _) = entries[0].summary.clone();
+    let Key { name, version } = entries[0].summary.entry.key.clone();
     assert_eq!((entries.len(), &entries[0].place, version), (1, &a(), 1));
     let from = desk.shelf.entry_at(DESK, "a").unwrap().entry.key;
     let to = desk.packing.new_version(&name);
@@ -56,7 +56,13 @@ async fn with_the_same_key_it_is_only_signed_again() {
     desk.packing.replace_account_key();
     let sent = desk.shelf.parts_sent();
     assert_eq!(publisher.reseal(&a(), &key, &key).await, Ok(()));
-    assert_eq!(publisher.entries().await.unwrap()[0].summary.2, 1);
+    assert_eq!(
+        publisher.entries().await.unwrap()[0]
+            .summary
+            .entry
+            .signed_by,
+        1
+    );
     assert_eq!(desk.shelf.parts_sent(), sent);
 }
 

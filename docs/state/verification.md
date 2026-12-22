@@ -12,7 +12,7 @@ diagramLinks: {}
 
 # Check tests and model limits
 
-Publishing is newer than that checkpoint. `python3 scripts/verify-publishing.py` breaks every call to the shelf, the packing, the source, the store and the accounts in each of six ways, and checks that the shelf still ends up right. Its two models are linked from [one item](published-item.md) and [turning on and off](publishing-run.md).
+Publishing is newer than that checkpoint. `python3 scripts/verify-publishing.py` breaks every call to the shelf, the packing, the source, the store and the accounts in each of six ways, and checks that the shelf still ends up right, and that another device shows the right bytes or none. Its three models are linked from [one item](published-item.md), [turning on and off](publishing-run.md) and [reading it elsewhere](shelf-read.md).
 
 The shared log is newer too. `python3 scripts/verify-shared-log.py` breaks every call to the store and to access in the same six ways, once with a merge that can be read and once with Yjs, and checks that every change is there once and everybody has the same text. Its model is linked from [the log](shared-log.md). The same command carries a log to a room that numbers changes and starts over: the line is cut at each step, a unit test takes every order of the carrier's steps with small numbers, and 80 random runs end with the same text on both sides. That model is linked from [carrying it](shared-log-carry.md).
 

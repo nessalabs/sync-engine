@@ -1,6 +1,6 @@
 //! A desk publishes its notes to a shelf that only sees sealed bytes. The first
 //! answer is lost, a note changes, another goes, a laptop seals the rest with a new
-//! key, and the desk signs out. Prints one JSON line.
+//! key and reads it, and the desk signs out. Prints one JSON line.
 
 #[path = "../tests/publishing/toy/mod.rs"]
 mod toy;
@@ -47,7 +47,8 @@ async fn main() {
     let plan = says(&desk, "plan").expect("the plan is there");
     let draft_is_there = says(&desk, "draft").is_some();
 
-    let laptop = desk.beside(LAPTOP).publisher();
+    let other = desk.beside(LAPTOP);
+    let laptop = other.publisher();
     let before = desk.shelf.entry_at(DESK, "plan").expect("an entry").entry;
     let newer = desk.packing.new_version(&before.key.name);
     laptop
@@ -56,10 +57,18 @@ async fn main() {
         .expect("sealed again");
     let after = desk.shelf.entry_at(DESK, "plan").expect("an entry").entry;
 
+    let reader = other.reader();
+    let shared_by = id(DESK);
+    let page = reader.list(&shared_by, None).await.expect("a list");
+    let (listed, newest) = page.rows.first().expect("the plan");
+    let version = usize::try_from(*newest).expect("a version") - 1;
+    let read = reader.read(&shared_by, &listed.place.item, &version, 0);
+    let read = String::from_utf8(read.await.expect("its text")).expect("words");
+
     let left = publisher.leave(&signed_in(ME, DESK), Some(&by)).await;
     println!(
         "{{\"came_back\":{came_back},\"published\":{published},\"plan_says\":{plan},\
-         \"draft_is_there\":{draft_is_there},\"key_version\":{},\"stopped\":{},\"left_on_shelf\":{}}}",
+         \"draft_is_there\":{draft_is_there},\"key_version\":{},\"laptop_reads\":\"{read}\",\"stopped\":{},\"left_on_shelf\":{}}}",
         after.key.version,
         left == Left::Stopped,
         desk.shelf.held()

@@ -13,7 +13,8 @@ pub use shelf::ToyShelf;
 use nessa_sync::broken::Broken;
 use nessa_sync::clock::Clock;
 use nessa_sync::publishing::application::{
-    Accounts, Host, Place, Ports, Publisher, Requests, Session, Settings, WhoIsIn, Why,
+    Accounts, Host, Place, Ports, Publisher, ReadSettings, Requests, Session, Settings,
+    ShelfReader, WhoIsIn, Why,
 };
 use nessa_sync::publishing::domain::Id;
 use nessa_sync::publishing::infrastructure::MemoryStore;
@@ -34,6 +35,10 @@ pub fn id(text: &str) -> Id {
 pub struct SignedIn {
     pub account: Id,
     pub device: Id,
+    /// Counts sign-ins on this device.
+    pub sign_in: u64,
+    /// Counts how often what locks the keys was opened.
+    pub vault: u64,
 }
 
 impl Session for SignedIn {
@@ -50,6 +55,8 @@ pub fn signed_in(account: &str, device: &str) -> SignedIn {
     SignedIn {
         account: id(account),
         device: id(device),
+        sign_in: 0,
+        vault: 0,
     }
 }
 
@@ -73,7 +80,7 @@ impl Host for Toy {
     type Piece = packing::Piece;
     type Part = Part;
     type Entry = Entry;
-    type Summary = (String, u32, u32);
+    type Summary = packing::Summary;
     type Accounts = ToyAccounts;
     type Source = Notes;
     type Shelf = ToyShelf;
@@ -196,5 +203,16 @@ impl World {
 
     pub fn publisher(&self) -> Publisher<Toy> {
         Publisher::new(self.ports.clone(), Settings::default())
+    }
+
+    pub fn reader(&self) -> ShelfReader<Toy, ToyPacking> {
+        self.reader_with(ReadSettings {
+            most_bytes: 6,
+            ..ReadSettings::default()
+        })
+    }
+
+    pub fn reader_with(&self, settings: ReadSettings) -> ShelfReader<Toy, ToyPacking> {
+        ShelfReader::new(self.ports.clone(), self.packing.clone(), settings)
     }
 }

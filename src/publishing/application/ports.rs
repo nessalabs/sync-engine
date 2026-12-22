@@ -165,6 +165,8 @@ pub struct OpenRun {
     pub device: Id,
     /// The run.
     pub run: u64,
+    /// How many entries it has.
+    pub entries: u64,
 }
 
 /// What every write of an item names.
