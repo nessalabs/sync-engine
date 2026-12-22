@@ -1,0 +1,208 @@
+use crate::world::with_each_merge;
+
+with_each_merge!(
+    somebody_outside_is_who_is_saved,
+    a_number_from_outside_belongs_to_whoever_used_it_first,
+    a_refused_change_gives_nobody_a_number,
+    a_copy_with_our_own_changes_is_let_in,
+    who_brings_it_must_be_allowed_to_write,
+    people_outside_are_shown_and_leave_with_who_shows_them,
+);
+
+mod cases {
+    use crate::world::{edit, joiner, text, Fact, Session, TestDoc, TestMerge, Toy, World};
+    use nessa_sync::shared_log::application::{
+        Ask, Event, Joiner, Merged, Outside, Refusal, ShownOutside,
+    };
+    use nessa_sync::shared_log::domain::{Ended, WriterId, FIRST_OUTSIDE_WRITER};
+
+    const MIA: Outside<&str> = Outside::One("mia");
+
+    async fn carrier<M: TestMerge>(session: &mut Session<M>) -> WriterId {
+        let joiner: Joiner<Toy<M>> = Joiner {
+            is_shown: false,
+            ..joiner("ana")
+        };
+        session.join(joiner, None).await.unwrap().writer
+    }
+
+    /// Somebody elsewhere has all the text and types more.
+    fn typed<M: TestMerge>(
+        world: &World<M>,
+        session: &mut Session<M>,
+        writer: u32,
+        more: &str,
+    ) -> Vec<u8> {
+        let mut doc = world.ports.merge.open(WriterId::new(writer)).unwrap();
+        let all = session.lacking(&doc.state()).unwrap();
+        doc.merge(&all).unwrap();
+        let end = doc.body().len();
+        doc.edit(&[edit(end, 0, more)]).unwrap().unwrap()
+    }
+
+    async fn brings<M: TestMerge>(
+        session: &mut Session<M>,
+        carrier: WriterId,
+        whose: &Outside<&'static str>,
+        change: &[u8],
+    ) -> Result<Option<u64>, Refusal> {
+        let author = match whose {
+            Outside::One(person) => person,
+            Outside::Several => "somebody",
+        };
+        let fact = Fact::Typed;
+        session
+            .change_for(carrier, whose, author, change, fact)
+            .await
+    }
+
+    pub async fn somebody_outside_is_who_is_saved(merge: impl TestMerge) {
+        let (world, mut session) = World::with(merge, "one").await;
+        let mut ben = world.join(&mut session, "ben").await;
+        let carrier = carrier(&mut session).await;
+        let change = typed(&world, &mut session, FIRST_OUTSIDE_WRITER, " two");
+        let placed = brings(&mut session, carrier, &MIA, &change).await;
+        assert_eq!(placed, Ok(Some(2)));
+        let again = brings(&mut session, carrier, &MIA, &change).await;
+        assert_eq!(again, Ok(None));
+        let told = ben.event().await;
+        assert!(matches!(
+            told,
+            Some(Event::Changed {
+                by: Some("mia"),
+                ..
+            })
+        ));
+        ben.catch_up().await;
+        assert_eq!(text(&mut session), "one two");
+        let mut authors = Vec::new();
+        let opened = world.open_seeing(|at| authors.push(at.author.copied()));
+        opened.await.unwrap();
+        assert_eq!(authors, [None, Some("mia")]);
+    }
+
+    pub async fn a_number_from_outside_belongs_to_whoever_used_it_first(merge: impl TestMerge) {
+        let (world, session) = World::with(merge, "one").await;
+        let mut session = session;
+        let first = FIRST_OUTSIDE_WRITER;
+        let bringer = carrier(&mut session).await;
+        let change = typed(&world, &mut session, first, " two");
+        brings(&mut session, bringer, &MIA, &change).await.unwrap();
+        for is_new_session in [false, true] {
+            if is_new_session {
+                session = world.open().await;
+            }
+            let carrier = carrier(&mut session).await;
+            let theirs = typed(&world, &mut session, first, " x");
+            let refused = brings(&mut session, carrier, &Outside::One("zoe"), &theirs).await;
+            assert_eq!(refused, Err(Refusal::Invalid));
+            let ours = typed(&world, &mut session, 900, " x");
+            for whose in [MIA, Outside::Several] {
+                let refused = brings(&mut session, carrier, &whose, &ours).await;
+                assert_eq!(refused, Err(Refusal::Invalid), "{whose:?}");
+            }
+            let direct = session.change(carrier, &theirs, Fact::Typed).await;
+            assert_eq!(direct, Err(Refusal::Invalid));
+            assert_eq!(text(&mut session), "one two");
+        }
+    }
+
+    pub async fn a_refused_change_gives_nobody_a_number(merge: impl TestMerge) {
+        let mut world = World::sized(merge, 40);
+        world.limits.state_bytes = 1 << 20;
+        world.limits.change_bytes = 1 << 20;
+        let (world, mut session) = world.holding("one").await;
+        let carrier = carrier(&mut session).await;
+        let first = FIRST_OUTSIDE_WRITER;
+        let long = typed(&world, &mut session, first, &"x".repeat(60));
+        let refused = brings(&mut session, carrier, &MIA, &long).await;
+        assert_eq!(refused, Err(Refusal::TooLarge));
+        let short = typed(&world, &mut session, first, " zoe");
+        let placed = brings(&mut session, carrier, &Outside::One("zoe"), &short).await;
+        assert_eq!(placed, Ok(Some(2)));
+        let mut many = world.ports.merge.open(WriterId::new(5)).unwrap();
+        many.merge(&session.lacking(&many.state()).unwrap())
+            .unwrap();
+        let have = many.state();
+        for number in 1..=9 {
+            let mut one = world
+                .ports
+                .merge
+                .open(WriterId::new(first + number))
+                .unwrap();
+            one.merge(&many.lacking(None).unwrap()).unwrap();
+            let change = one.edit(&[edit(0, 0, "m")]).unwrap().unwrap();
+            many.merge(&change).unwrap();
+        }
+        let many = many.lacking(Some(&have)).unwrap();
+        let refused = brings(&mut session, carrier, &MIA, &many).await;
+        assert_eq!(refused, Err(Refusal::Invalid), "too many new numbers");
+        let several = brings(&mut session, carrier, &Outside::Several, &many).await;
+        assert_eq!(several, Ok(Some(3)));
+        let next = typed(&world, &mut session, first + 1, "!");
+        let theirs = brings(&mut session, carrier, &Outside::One("zoe"), &next).await;
+        assert_eq!(theirs, Ok(Some(4)), "a copy made the number nobody's");
+    }
+
+    pub async fn a_copy_with_our_own_changes_is_let_in(merge: impl TestMerge) {
+        let (world, mut session) = World::with(merge, "one").await;
+        let mut ana = world.join(&mut session, "ana").await;
+        ana.types(&mut session, " ours").await;
+        let carrier = carrier(&mut session).await;
+        let writer = WriterId::new(FIRST_OUTSIDE_WRITER);
+        let mut room = world.ports.merge.open(writer).unwrap();
+        room.merge(&session.lacking(&room.state()).unwrap())
+            .unwrap();
+        room.edit(&[edit(0, 0, "theirs ")]).unwrap();
+        let copy = room.lacking(None).unwrap();
+        let placed = brings(&mut session, carrier, &Outside::Several, &copy).await;
+        assert_eq!(placed, Ok(Some(3)));
+        assert_eq!(text(&mut session), "theirs one ours");
+        let (_, doc) = session.read().unwrap();
+        assert!(doc.same_content(&room));
+    }
+
+    pub async fn who_brings_it_must_be_allowed_to_write(merge: impl TestMerge) {
+        let (world, mut session) = World::with(merge, "one").await;
+        let carrier = carrier(&mut session).await;
+        let change = typed(&world, &mut session, FIRST_OUTSIDE_WRITER, " two");
+        world.ports.access.allow("ana", Some(Ask::Read));
+        let refused = brings(&mut session, carrier, &MIA, &change).await;
+        assert_eq!(refused, Err(Refusal::ReadOnly));
+        let over = brings(&mut session, carrier, &MIA, &change).await;
+        assert_eq!(over, Err(Refusal::Ended));
+        assert_eq!(text(&mut session), "one");
+    }
+
+    pub async fn people_outside_are_shown_and_leave_with_who_shows_them(merge: impl TestMerge) {
+        let (world, mut session) = World::with(merge, "one").await;
+        let mut ben = world.join(&mut session, "ben").await;
+        let carrier = carrier(&mut session).await;
+        let writer = WriterId::new(FIRST_OUTSIDE_WRITER);
+        let shown = |writer, data| ShownOutside {
+            author: "mia",
+            writer,
+            data,
+        };
+        let event = |here, data| {
+            Some(Event::Presence {
+                writer,
+                by: "mia",
+                here,
+                data,
+            })
+        };
+        session
+            .show_outside(carrier, shown(writer, Some(vec![1])))
+            .unwrap();
+        assert_eq!(ben.event().await, event(true, Some(vec![1])));
+        let inside = session.show_outside(carrier, shown(WriterId::new(5), None));
+        assert_eq!(inside, Err(Refusal::Invalid));
+        let large = vec![0; world.limits.presence_bytes + 1];
+        let large = session.show_outside(carrier, shown(writer, Some(large)));
+        assert_eq!(large, Err(Refusal::TooLarge));
+        session.disconnect(carrier, Ended::Left);
+        assert_eq!(ben.event().await, event(false, None));
+        assert_eq!(ben.event().await, None);
+    }
+}

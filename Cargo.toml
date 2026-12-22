@@ -11,12 +11,15 @@ default = []
 sqlite = ["dep:rusqlite"]
 transport = []
 publishing = ["dep:tokio"]
+shared_log = ["dep:tokio"]
+yrs = ["shared_log", "dep:yrs"]
 tls = ["transport", "dep:rustls"]
 
 [dependencies]
 rusqlite = { version = "=0.40.2", features = ["bundled"], optional = true }
 sha2 = "=0.10.9"
 tokio = { version = "1.47", default-features = false, features = ["sync"], optional = true }
+yrs = { version = "0.28.2", optional = true }
 rustls = { version = "=0.23.46", default-features = false, features = ["std", "ring"], optional = true }
 
 [dev-dependencies]
@@ -26,9 +29,17 @@ tokio = { version = "1.47", default-features = false, features = ["macros", "rt"
 name = "publishing"
 required-features = ["publishing"]
 
+[[test]]
+name = "shared_log"
+required-features = ["yrs"]
+
 [[example]]
 name = "publish_to_shelf"
 required-features = ["publishing"]
+
+[[example]]
+name = "share_one_document"
+required-features = ["yrs"]
 
 [[example]]
 name = "transcript_sqlite"

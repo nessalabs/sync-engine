@@ -3,16 +3,13 @@
 //! carries and can't read.
 
 use super::changes::{Asked, Changed, Facts, Refused, Why};
+pub use crate::carried::Carried;
 use crate::clock::Clock;
 use crate::publishing::domain::{Id, Item, Standing};
 use std::fmt::Debug;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
-
-/// A type of the host's that the engine carries.
-pub trait Carried: Clone + Debug + Send + Sync + 'static {}
-impl<T: Clone + Debug + Send + Sync + 'static> Carried for T {}
 
 /// A host: its own types, and its adapters.
 pub trait Host: Send + Sync + Sized + 'static {

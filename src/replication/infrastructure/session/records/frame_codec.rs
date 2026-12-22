@@ -15,7 +15,7 @@ pub(super) fn read_frame(
 ) -> Result<Option<Vec<u8>>, RecordSessionError> {
     let mut prefix = [0_u8; 4];
     let mut prefix_len = 0;
-    let mut length = None;
+    let mut length: Option<usize> = None;
     let mut body = Vec::new();
     let mut chunk = [0_u8; 4096];
 

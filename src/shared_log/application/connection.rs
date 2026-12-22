@@ -1,0 +1,159 @@
+use super::ports::Host;
+use crate::shared_log::domain::{Ended, Pieces, WriterId};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::{mpsc, watch};
+
+/// What a connection is told, in order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Event<Author> {
+    /// A change was saved.
+    Changed {
+        /// Its place in the log.
+        place: u64,
+        /// Its bytes, for the merge.
+        change: Arc<[u8]>,
+        /// Who made it.
+        by: Option<Author>,
+    },
+    /// Somebody is here, moved, or left.
+    Presence {
+        /// Under which number.
+        writer: WriterId,
+        /// Who.
+        by: Author,
+        /// Whether they are still here.
+        here: bool,
+        /// What they show of themselves.
+        data: Option<Vec<u8>>,
+    },
+    /// The connection is over. Nothing follows.
+    Ended(Ended),
+}
+
+pub(super) struct Connection<H: Host> {
+    pub(super) caller: H::Caller,
+    pub(super) person: H::Person,
+    pub(super) author: H::Author,
+    pub(super) writer: WriterId,
+    pub(super) can_write: bool,
+    pub(super) is_shown: bool,
+    pub(super) presence: Option<Vec<u8>>,
+    pub(super) shows: HashMap<WriterId, H::Author>,
+    pub(super) pieces: Pieces,
+    pub(super) out: Out<H::Author>,
+}
+
+impl<H: Host> Connection<H> {
+    pub(super) fn here(&self) -> Event<H::Author> {
+        self.presence_event(true, self.presence.clone())
+    }
+
+    pub(super) fn gone(&self) -> Event<H::Author> {
+        self.presence_event(false, None)
+    }
+
+    fn presence_event(&self, here: bool, data: Option<Vec<u8>>) -> Event<H::Author> {
+        Event::Presence {
+            writer: self.writer,
+            by: self.author.clone(),
+            here,
+            data,
+        }
+    }
+}
+
+pub(super) struct Out<Author> {
+    events: mpsc::Sender<Event<Author>>,
+    ended: watch::Sender<Option<Ended>>,
+    most: usize,
+}
+
+impl<Author> Out<Author> {
+    pub(super) fn open(most: usize) -> (Self, Events<Author>) {
+        let most = most.max(1);
+        let (sender, receiver) = mpsc::channel(most);
+        let (ended, end) = watch::channel(None);
+        let out = Self {
+            events: sender,
+            ended,
+            most,
+        };
+        let events = Events {
+            events: receiver,
+            end: WhenEnded(end),
+            is_told: false,
+        };
+        (out, events)
+    }
+
+    /// False when it is too far behind.
+    pub(super) fn send(&self, event: Event<Author>) -> bool {
+        self.events.try_send(event).is_ok()
+    }
+
+    /// Skips the event when much is waiting: the next one says it better.
+    pub(super) fn show(&self, event: Event<Author>) {
+        if self.events.capacity() > self.most / 2 {
+            let _ = self.events.try_send(event);
+        }
+    }
+
+    pub(super) fn is_closed(&self) -> bool {
+        self.events.is_closed()
+    }
+
+    pub(super) fn end(self, why: Ended) {
+        self.ended.send_replace(Some(why));
+    }
+}
+
+/// What one connection is told. Dropping it leaves.
+#[derive(Debug)]
+pub struct Events<Author> {
+    events: mpsc::Receiver<Event<Author>>,
+    end: WhenEnded,
+    is_told: bool,
+}
+
+/// Tells when a connection is over, also while nobody reads its events.
+#[derive(Clone, Debug)]
+pub struct WhenEnded(watch::Receiver<Option<Ended>>);
+
+impl WhenEnded {
+    /// Why it is over, if it is.
+    pub fn ended(&self) -> Option<Ended> {
+        let is_dropped = self.0.has_changed().is_err();
+        let why = *self.0.borrow();
+        why.or(is_dropped.then_some(Ended::Reload))
+    }
+
+    /// Returns once it is over.
+    pub async fn wait(&mut self) {
+        let _ = self.0.wait_for(Option::is_some).await;
+    }
+}
+
+impl<Author> Events<Author> {
+    /// Tells when it is over, apart from the events.
+    pub fn end(&self) -> WhenEnded {
+        self.end.clone()
+    }
+
+    /// The next event. After the end nothing that was still waiting is told, since a
+    /// part of it would leave a gap. `None` after [`Event::Ended`].
+    pub async fn next(&mut self) -> Option<Event<Author>> {
+        if self.is_told {
+            return None;
+        }
+        if self.end.ended().is_none() {
+            if let Some(event) = self.events.recv().await {
+                if self.end.ended().is_none() {
+                    return Some(event);
+                }
+            }
+        }
+        self.is_told = true;
+        Some(Event::Ended(self.end.ended().unwrap_or(Ended::Reload)))
+    }
+}

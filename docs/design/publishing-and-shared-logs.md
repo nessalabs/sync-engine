@@ -1,6 +1,6 @@
 # Publish to a remote shelf, and share one log between many writers
 
-**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Publishing is built, except reading another device's entries (step 4). Shared logs and carrying are not built yet.
+**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Publishing is built, except reading another device's entries (step 4). Shared logs are built. Carrying is not built yet.
 
 ## User intent
 
@@ -44,7 +44,7 @@ flowchart LR
 2. **The host's facts travel in the engine's write.** The engine says what it changed and why, in its own words. The host adds its own part through an associated type (`By`, `Fact`), which the engine never reads. A change and what the host records about it are saved together or not at all.
 3. **The engine carries bytes it can't read.** Sealing, opening, signing and checking go through a port. The engine knows no key and no key rule.
 4. **The Yrs merge belongs in the engine, as the optional feature `yrs`.** Two parts of a host need the same merge already: the document's session and the carrier to a remote room. The careful part is not calling Yrs but checking a change before applying it: who it writes as, whether earlier changes are missing, and whether it touches anything not allowed. That is about merging, not about Nessa. The host names the texts that are allowed. What the text means, such as Markdown and finding an edit's words, stays with the host.
-5. **The host composes a shared log around operations.** `LogSession` is a value with operations (`join`, `change`, `append`, `save_copy`). The host owns it and decides the order around it, for example to make versions. It gets a closure only where the host must act at one exact moment: at each place while the log is read, and on the merged document inside `append`. The host never holds the merged document itself.
+5. **The host composes a shared log around operations.** `LogSession` is a value with operations (`join`, `change`, `append`, `save_copy`). The host owns it and decides the order around it, for example to make versions. It gets a closure only at each place while the log is read, since that text can't be had later. The host can read the merged document and never changes it itself.
 6. **Publishing is run by the engine, one item at a time.** Here the order is the safety: write down "maybe there", then send, then write down the answer. So the publisher owns that order and calls the ports.
 7. **New ports are async, old ones stay blocking.** They return `impl Future + Send`, so no macro crate is needed. The publisher and the session need a lock and a signal that work across `await`, for which the features `publishing` and `shared-log` add `tokio` with only its `sync` part. The engine still starts no task and opens no socket. Time comes from a `Clock` port, which can also sleep.
 
@@ -222,57 +222,35 @@ The session never guesses. Its memory may be ahead of the log after a lost answe
 
 ### Ports
 
-```rust
-trait LogStore {
-    type Person;                                      // who holds a writer number
-    type Author;                                      // who made a change, and from where
-    type Fact; type State;
-    fn claim(log) -> Claimed<State, Author>;    // a new session number, the copy, changes after it
-    fn write(log, session, Entry<Author, Fact>);
-    fn settle(log, session, Fact);                    // for example: a version is owed here, or was made
-    fn save_copy(log, session, at, bytes, Fact);
-    fn receipt(log, person, request) -> Option<Receipt>;
-    fn new_writer(log, session, person) -> WriterId;
-    fn hold_writer(log, session, writer, person) -> Person;   // who holds it now
-    fn holder(log, writer) -> Option<Person>;
-    fn remove(log);     fn list(after, most);
-}
-trait Access { type Caller;  fn may(log, caller, ask) -> Option<bool>; }
-trait Merge  { type Doc: Merged;  fn open(writer) -> Doc; }
-trait Merged {
-    fn content_bytes(&self) -> usize;             fn state(&self) -> Bytes;
-    fn lacking(&self, have) -> Bytes;             fn inspect(&self, change) -> Inspected;
-    fn merge(&mut self, change) -> Result<Option<Bytes>, Refusal>;
-    fn same_content(&self, other: &Self) -> bool;
-    type Edit;    fn edit(&mut self, edits: &[Edit]) -> Result<Option<Bytes>, Refusal>;
-    fn size_of(edits: &[Edit]) -> Growth;
-}
-```
+They are built, and [ports.rs](../../src/shared_log/application/ports.rs) owns their exact form and what each side must keep to. `Host` collects the host's own types with its adapters:
 
-```rust
-LogSession::open(store, merge, access, limits, |place, &doc, &saved| ..)
-session.join(caller, author, have, Seen | Unseen)   session.change(connection, bytes, Fact)
-session.change_for(connection, Outside, bytes, Fact)  session.show(connection, Presence)
-session.append(Asked, Permission, |&doc| -> Result<(edits, Fact), _>) -> Place
-session.read(|&doc| ..)     session.lacking(have)     session.settle(|&doc| -> Fact)
-session.save_copy(Fact)     session.ask_again()       session.end(reason)
-```
+| Port | What it is for |
+| --- | --- |
+| `LogStore` | Claims a log under a new session number, takes one entry at a time, saves a copy, keeps receipts and who holds a writer number |
+| `Access` | Whether a caller may read or write. It can also say that it can't tell now |
+| `Merge`, `Merged` | Documents that take changes in any order: apply, inspect, edit, compare, measure, and give what somebody lacks |
 
-- `write` takes one `Entry`: the change if there is one, its author, the receipt if it answers a request, and the host's `Fact`. All of it is one transaction. So is `save_copy` with its `Fact`: the copy removes the changes before it, and with them who made them, so the host saves there what it still needs, such as who typed since the last version.
+`Person` and `Author` are two types because someone who typed offline may come back from another app: the person is the same, so the writer number is still theirs, and the change is saved with where it came from.
+
+`check_store` runs a host's own store through what the session rests on.
+
+### How a host uses it
+
+- **One entry is one transaction**: the change if there is one, its author, the receipt if it answers a request, and the host's `Fact`. So is `save_copy` with its `Fact`: the copy removes the changes before it, and with them who made them, so the host saves there what it still needs, such as who typed since the last version. The engine never looks into a `Fact`. If a time belongs in it, the host puts it there.
 - `State` is what the host wants back from `claim`, for example the versions still owed and those authors.
 - **Reading the log.** `open` calls the host at each place with the text as it was there. A version that is owed at place 5 can be made only then, because afterwards the session holds the text at the end. No copy may pass a place the host still needs, so the text can always be had again after a restart.
-- **`append`** is for a change the host makes to the document itself, such as an agent's edit. The engine first looks for the receipt. Then the closure looks at the document and answers with edits, or refuses. It can't change anything. The engine sizes the edits, tries them on a copy when they might not fit, applies them itself and saves. If a write that began isn't confirmed, or the caller stops waiting halfway, the session ends. So nobody can join and see text that wasn't saved. `append` returns the place as soon as the write is durable. Waiting for a version is the host's, after it let go of the permission.
-- **A version while the session is open**, for example because people typed for five minutes: `settle` shows the host the text and writes that a version is owed at that very place. No change is taken in between, so the text the host keeps in memory until the version is made is the one of that place. After a restart it gets that text from `open`.
-- `Person` and `Author` are apart because someone who typed offline may come back from another app: the person is the same, so the writer number is still theirs, and the change is saved with where it came from. The `Fact` of a change goes in the same write.
-- Someone who joins `Unseen` isn't shown to the others, such as a connection that only carries for people elsewhere.
+- **`append`** is for a change the host makes to the document itself, such as an agent's edit. The host asks `answered` whether the request was done already, reads the document, and works out its edits. `read` also gives a `Seen`, which names that text at that place in that session. The edits go back with it, and are refused as `Moved` when the document moved on. So the host can take its time without holding anything, and edits never land on another text than the one they were made for. The engine sizes the edits, tries them on a copy when they might not fit, applies them itself and saves. If a write that began isn't confirmed, or the caller stops waiting halfway, the session ends. So nobody can join and see text that wasn't saved. `append` returns the place as soon as the write is durable. Waiting for a version is the host's, after it let go of the permission.
+- **A version while the session is open**, for example because people typed for five minutes: the host reads the text and `settle`s, with the same `Seen`, that a version is owed at that very place. After a restart it gets that text from `open`.
+- Someone who joins and isn't shown is not seen by the others, such as a connection that only carries for people elsewhere.
 - `Permission` is either a caller for whom `Access` is asked, or one the host says it holds for as long as `append` runs.
 - `merge` answers *applied*, *nothing new*, *malformed*, *missing earlier changes*, *content not allowed* or *broken*. Only *broken* ends the session.
 - A receipt keeps a digest of what was asked. The same request gets its first answer, and the same id with another ask is refused.
-- `content_bytes` lets a change pass that makes a text shorter, also when it is over the limit.
+- A change that makes a text shorter may pass also when the text is over the limit.
+- **Removing** a log is the host's call to its store, next to what else goes. It then ends the session as `Removed`. A session that isn't told finds out with its next write.
 
 With the feature `yrs` the document type also gives the `text` of each allowed text, and an `Edit` names one, a place in it, how much goes and what comes. A host can open documents of its own through `Merge`.
 
-**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show` can show several such people through one connection.
+**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show_outside` can show several such people through one connection.
 
 ### What the engine does, and what it leaves
 
@@ -284,7 +262,7 @@ With the feature `yrs` the document type also gives the `text` of each allowed t
 | Saves a copy of the state when asked, and refuses while a write is on its way | Says when, and never while it still needs an earlier place |
 | `append`: saves a change the host made to the merged document itself, such as an agent's edit | Holds the permission for as long as `append` runs |
 
-Someone who joins says what they hold and gets what they lack as of one place, in pieces that are each read once. Later changes are told only after they started reading, in order, with none missed between. Who falls too far behind has to join again and is never given a gap.
+Someone who joins says what they hold and gets what they lack as of one place. Later changes come after it, in order, with none missed between. Cutting what they lacked into messages is up to the host's transport. Who falls too far behind has to join again and is never given a gap.
 
 `change` always asks `Access`, right before it takes the change. If access ends after that answer, this one change is still saved, and it is the last.
 
