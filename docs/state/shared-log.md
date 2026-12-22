@@ -2,11 +2,11 @@
 id: "shared-log"
 title: "Share one log between many writers"
 kind: "statechart"
-status: "proposed"
+status: "implemented"
 summary: "One session writes a log at a time. A change is checked, saved together with what the host records about it, and only then shown."
 parent: "sync"
-sources: ["docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "876ea7de4b17ef75ecf0fe81fafd225ae7821069"
+sources: ["src/shared_log/domain/progress.rs", "src/shared_log/application/session.rs", "src/shared_log/application/join.rs", "src/shared_log/application/append.rs", "docs/design/publishing-and-shared-logs.md"]
+sourceRevision: "8d5aeac6d9dd612064600671ab6e460107d4ba04"
 diagramLinks: {}
 ---
 
@@ -42,4 +42,6 @@ The log owns the order, who may write, and the receipts of requests. The session
 
 The [model](tla/SharedLog.tla) has 74,518 states, more than the docs viewer checks, so this page has no badge. CI runs it with `scripts/verify-publishing-models.py`, along with [planted faults](../../verification/state-models/wide-controls.json).
 
-**Not covered here:** how two edits merge, writer numbers, size limits and who is present. The model takes as given that merging gives the same text in any order. See the [design](../design/publishing-and-shared-logs.md#shared-logs).
+`python3 scripts/verify-shared-log.py` runs the code: it breaks every call to the store and to access in turn, and stops waiting at each.
+
+**Not in the model:** how two edits merge, writer numbers, size limits and who is present. It takes as given that merging gives the same text in any order. The tests cover these, with the Yjs merge and with a simple one. See the [design](../design/publishing-and-shared-logs.md#shared-logs).

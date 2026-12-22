@@ -65,6 +65,7 @@ jobs:
           cargo +stable test --locked --no-default-features --features sqlite --all-targets
           cargo +stable test --locked --no-default-features --features transport --all-targets
           cargo +stable test --locked --no-default-features --features publishing --lib
+          cargo +stable test --locked --no-default-features --features shared_log --lib
           cargo +stable test --locked --all-features --all-targets
           cargo +stable test --locked --all-features --doc
       - name: Slice 1 two-device lab
@@ -94,6 +95,9 @@ jobs:
       - name: Publishing with every call broken in turn
         if: steps.changes.outputs.rust != 'false'
         run: python3 scripts/verify-publishing.py
+      - name: A shared log with every call broken in turn
+        if: steps.changes.outputs.rust != 'false'
+        run: python3 scripts/verify-shared-log.py
       - name: Artifact manifest and availability example
         if: steps.changes.outputs.rust != 'false'
         run: cargo run --locked --example artifact_contract
@@ -203,4 +207,4 @@ jobs:
         run: |
           cargo +1.85.0 check --locked --no-default-features --all-targets
           cargo +1.85.0 check --locked --no-default-features --features transport --all-targets
-          cargo +1.85.0 check --locked --all-features --all-targets
+          cargo +1.85.0 check --locked --no-default-features --features sqlite,tls,publishing,shared_log --all-targets

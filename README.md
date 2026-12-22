@@ -25,6 +25,7 @@ availability claim yet.
 | Changing catalogues | Current entries with per-entry revisions, retained deletion markers and finite resumable passes | `python3 scripts/verify-slice-6.py` |
 | Networked catalogues | Bounded loopback head, manifest and payload reads; two persisted receivers, interruption/restart and wire accounting | `python3 scripts/verify-slice-7.py` |
 | Publishing to a remote shelf | One entry for each item, kept right through lost and late answers, restarts, sign-outs and a second device; the host seals what the shelf can't read. A memory store and a check for a host's own | `python3 scripts/verify-publishing.py` |
+| One log for many writers | Each change is checked, merged, saved together with the host's own fact, and only then shown; requests done once, saved copies, people from outside, limits. A memory store, a check for a host's own, and a Yjs merge behind the feature `yrs` | `python3 scripts/verify-shared-log.py` |
 | Artifact bytes | On-demand 64 KiB chunks, durable staging, complete SHA-256 verification before publication, version/deletion fences and scope revocation | `python3 scripts/verify-artifact-transfer.py` |
 
 Each command runs from the repository root and exits nonzero on failure. CI runs
@@ -114,7 +115,8 @@ The default build needs no SQLite or socket dependency. `sqlite` adds local
 reference storage. `transport` adds the loopback-only network client and a
 read-only server for host-owned `RecordSource` implementations without a SQLite
 dependency. Enable both features for the SQLite reference server and network
-labs. The crate requires Rust 1.85 or newer.
+labs. The crate requires Rust 1.85 or newer. The
+feature `yrs` needs what the `yrs` crate needs, which is newer: Rust 1.95.
 
 `python3 scripts/verify-record-server.py` runs a memory-backed source and
 receiver in separate processes with only `transport` enabled.
@@ -160,7 +162,7 @@ cargo test --locked --no-default-features --all-targets
 cargo test --locked --all-features --all-targets
 cargo test --locked --all-features --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --all-features --no-deps
-cargo +1.85.0 check --locked --all-features --all-targets
+cargo +1.85.0 check --locked --no-default-features --features sqlite,tls,publishing,shared_log --all-targets
 ```
 
 CI runs these checks plus the numbered labs and artifact examples on source
