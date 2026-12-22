@@ -6,12 +6,14 @@
 \* PublishedItem.tla follows an item through it.
 EXTENDS Naturals
 
-CONSTANTS Accounts, SignIns, TurnsOn, TurnsOff, Failures, Stops, Unwritten
+CONSTANTS Accounts, SignIns, TurnsOn, TurnsOff, Failures, Stops, Unwritten, LateWrites
 
 None == "none"
 
-VARIABLES who, leaving, phase, run, ask, job, shelf, net, other, left, owed
-vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left, owed>>
+VARIABLES who, leaving, phase, run, ask, job, shelf, net, other, left, owed,
+          wants, slow, back
+vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left, owed,
+          wants, slow, back>>
 
 \* who: the account signed in, on disk with phase (off, starting, on,
 \* stopping), run and ask of each account. ask: the request id of its newest
@@ -22,12 +24,22 @@ vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left, owed>>
 \* shelf: each account's run there, whether it is open and holds an entry,
 \* and the newest start it answered. Repeating that start changes nothing.
 \* net: requests on their way; the publisher waits for a live one.
-\* other: another device stopped this run and nobody turned them on again.
+\* other: another device stopped this run and nobody turned them on again. A start
+\* that is still to come opens another run.
 \* left: how often each thing may still happen.
 \* owed: accounts that left while the store could not be written. Memory only: a
 \* restart before it is written forgets it, which this model leaves out.
+\* wants: somebody turned it on, and nothing that may end it happened since: they, a
+\* sign-out, another device, or a start that nobody asked again until it was too old.
+\* Asking again for a start that is on its way doesn't undo that another device
+\* already stopped it.
+\* slow: a turning on whose write to disk was given up on. fits: the standing it was
+\* made from is still the one on disk. after: the account signed out since.
+\* back: an account that one of those turned on after its sign-out.
 
 Idle == [kind |-> "none", ans |-> None]
+
+NoWrite == [who |-> None, fits |-> FALSE, after |-> FALSE]
 
 Init ==
   /\ who = None /\ leaving = FALSE
@@ -36,8 +48,10 @@ Init ==
   /\ job = Idle
   /\ shelf = [a \in Accounts |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0]]
   /\ net = {} /\ other = [a \in Accounts |-> FALSE] /\ owed = {}
+  /\ wants = [a \in Accounts |-> FALSE] /\ slow = NoWrite /\ back = {}
   /\ left = [signIn |-> SignIns, on |-> TurnsOn, off |-> TurnsOff,
-              fail |-> Failures, stop |-> Stops, write |-> Unwritten]
+              fail |-> Failures, stop |-> Stops, write |-> Unwritten,
+              late |-> LateWrites]
 
 Spend(what) == left[what] > 0 /\ left' = [left EXCEPT ![what] = @ - 1]
 
@@ -52,6 +66,8 @@ AnsweredBefore(m) == m.run <= shelf[m.who].start
 MustLearnStart(a) == ~ask[a].known
 MayRepeat(a) == ~ask[a].old
 MayDecide == ~leaving /\ who \notin owed
+StartsAnew(a) == phase[a] = "off" \/ ask[a].old
+WritesWhatIsOff == TRUE
 
 NewStart(a) == [ask EXCEPT ![a] = [id |-> @.id + 1, known |-> FALSE, old |-> FALSE]]
 
@@ -80,11 +96,12 @@ GrowOld(a) ==
   /\ shelf' = [shelf EXCEPT ![a].start = 0]
   /\ UNCHANGED <<who, leaving, phase, run, job, net, other, left>>
 
+\* Also while it starts. A start that is too old to be asked again is made anew.
 TurnOn ==
-  /\ who # None /\ MayDecide /\ phase[who] = "off" /\ Spend("on")
+  /\ who # None /\ MayDecide /\ phase[who] \in {"off", "starting"} /\ Spend("on")
   /\ phase' = [phase EXCEPT ![who] = "starting"]
-  /\ other' = [other EXCEPT ![who] = FALSE]
-  /\ ask' = NewStart(who)
+  /\ other' = [other EXCEPT ![who] = @ /\ ~StartsAnew(who)]
+  /\ ask' = IF StartsAnew(who) THEN NewStart(who) ELSE ask
   /\ UNCHANGED <<who, leaving, run, job, shelf, net>>
 
 TurnOff ==
@@ -99,7 +116,8 @@ SignOut ==
 
 \* The store can't be written. The sign-out finishes, and the whole stop is owed.
 SignOutUnwritten ==
-  /\ who # None /\ ~leaving /\ phase[who] \in {"starting", "on"} /\ Spend("write")
+  /\ who # None /\ ~leaving /\ Spend("write")
+  /\ phase[who] \in {"starting", "on"} \/ slow.who = who
   /\ owed' = owed \cup {who} /\ who' = None /\ LetGo
   /\ UNCHANGED <<leaving, phase, run, ask, shelf, other>>
 
@@ -120,10 +138,13 @@ StaysSignedIn ==
   /\ leaving /\ leaving' = FALSE /\ Spend("signIn") /\ LetGo
   /\ UNCHANGED <<who, phase, run, ask, shelf, other>>
 
+\* The open run is of an earlier start than the one that somebody asked for since.
+IsStillToCome(a) == ~ask[a].known /\ ~ask[a].old /\ shelf[a].start < ask[a].id
+
 StopElsewhere(a) ==
   /\ phase[a] \in {"starting", "on"} /\ shelf[a].open /\ Spend("stop")
   /\ shelf' = [shelf EXCEPT ![a].open = FALSE, ![a].copy = FALSE]
-  /\ other' = [other EXCEPT ![a] = TRUE]
+  /\ other' = [other EXCEPT ![a] = @ \/ ~IsStillToCome(a)]
   /\ UNCHANGED <<who, leaving, phase, run, ask, job, net>>
 
 \* The publisher stopped, or stopped waiting. The request may still arrive.
@@ -202,14 +223,54 @@ Kept ==
   \/ TurnOn \/ TurnOff \/ SignOut \/ SignedOut \/ StaysSignedIn
   \/ Fail \/ Work \/ Arrive
 
+Leaves(a) ==
+  /\ who = a
+  /\ who' # a \/ (leaving' /\ ~leaving)
+
+\* Which steps write an account's standing. Every sign-out does, also of what is off.
+Writes(a) ==
+  \/ phase'[a] # phase[a] \/ run'[a] # run[a]
+  \/ <<ask'[a].id, ask'[a].known>> # <<ask[a].id, ask[a].known>>
+  \/ /\ WritesWhatIsOff
+     /\ (who = a /\ leaving' /\ ~leaving) \/ (a \in owed /\ a \notin owed')
+
+Follows ==
+  /\ wants' = [a \in Accounts |->
+       IF left'.on < left.on /\ who = a THEN StartsAnew(a) \/ ~other[a]
+       ELSE wants[a] /\ ~Leaves(a) /\ phase'[a] # "stopping"
+            /\ (other'[a] => other[a]) /\ (ask'[a].old => ask[a].old)]
+  /\ slow' = IF slow.who = None THEN slow
+             ELSE [slow EXCEPT !.fits = @ /\ ~Writes(slow.who),
+                               !.after = @ \/ (Leaves(slow.who) /\ who' \in {None, who})]
+  /\ back' = {a \in back : ~(left'.on < left.on /\ who = a)}
+
+\* The person is told that it failed.
+TurnOnSlowly ==
+  /\ who # None /\ MayDecide /\ phase[who] = "off" /\ slow.who = None /\ Spend("late")
+  /\ slow' = [who |-> who, fits |-> TRUE, after |-> FALSE]
+  /\ UNCHANGED <<who, leaving, phase, run, ask, job, shelf, net, other, owed, wants, back>>
+
+SlowLands ==
+  /\ slow.who # None /\ slow' = NoWrite
+  /\ IF slow.fits
+     THEN /\ phase' = [phase EXCEPT ![slow.who] = "starting"]
+          /\ ask' = NewStart(slow.who)
+          /\ other' = [other EXCEPT ![slow.who] = FALSE]
+          /\ back' = IF slow.after THEN back \cup {slow.who} ELSE back
+     ELSE UNCHANGED <<phase, ask, other, back>>
+  /\ UNCHANGED <<who, leaving, run, job, shelf, net, left, owed, wants>>
+
 Next ==
-  \/ Kept /\ UNCHANGED owed
-  \/ SignOutUnwritten \/ \E a \in Accounts : WriteOwed(a)
+  \/ /\ \/ Kept /\ UNCHANGED owed
+        \/ SignOutUnwritten \/ \E a \in Accounts : WriteOwed(a)
+     /\ Follows
+  \/ TurnOnSlowly \/ SlowLands
 
 Spec ==
-  /\ Init /\ [][Next]_vars /\ WF_vars(Work /\ UNCHANGED owed)
-  /\ WF_vars(Arrive /\ UNCHANGED owed) /\ WF_vars(SignedOut /\ UNCHANGED owed)
-  /\ WF_vars(\E a \in Accounts : WriteOwed(a))
+  /\ Init /\ [][Next]_vars /\ WF_vars(Work /\ UNCHANGED owed /\ Follows)
+  /\ WF_vars(Arrive /\ UNCHANGED owed /\ Follows)
+  /\ WF_vars(SignedOut /\ UNCHANGED owed /\ Follows)
+  /\ WF_vars((\E a \in Accounts : WriteOwed(a)) /\ Follows)
 
 \* Once publishing is off, there is no entry, whatever arrives late.
 NothingAfterOff ==
@@ -227,6 +288,14 @@ LeftIsLeft == who \in owed => ~\E m \in net : m.live
 
 \* A run stopped from another device doesn't come back by itself.
 StoppedElsewhereStays == \A a \in Accounts : other[a] => ~shelf[a].copy
+
+\* Turned on is only ended by a person, a sign-out or another device.
+TurnedOnStays == \A a \in Accounts : wants[a] => phase[a] # "off"
+
+\* Turning on that failed doesn't work after all once the account has signed out.
+\* An owed sign-out is written before anything is sent, and stops it again.
+FailedStaysOff ==
+  \A a \in back : a \in owed \/ phase[a] \in {"stopping", "off"}
 
 \* The publisher waits only for requests of the account that is signed in.
 OnlyTheSignedIn == \A m \in net : m.live => m.who = who

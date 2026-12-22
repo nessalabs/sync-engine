@@ -7,6 +7,8 @@ use nessa_sync::publishing::application::{
 use nessa_sync::publishing::domain::Phase;
 use std::time::Duration;
 
+const EIGHT_DAYS: Duration = Duration::from_secs(8 * 24 * 60 * 60);
+
 #[tokio::test]
 async fn every_change_is_recorded_with_its_cause() {
     let world = World::new();
@@ -201,4 +203,20 @@ async fn a_change_made_from_an_older_standing_is_refused() {
     let keep = nessa_sync::publishing::application::Facts::Keep;
     let refused = world.store.change_standing(late, keep).await;
     assert_eq!(refused, Err(StoreProblem::Moved));
+}
+
+#[tokio::test]
+async fn turning_on_again_after_a_week_offline_is_kept() {
+    let world = World::new();
+    world.source.write(PERSON, "a", "x");
+    let publisher = world.publisher();
+    turn_on(&publisher, "ask-on").await.unwrap();
+    world.shelf.faults.break_all(Fault::Refuse);
+    publisher.work().await;
+    world.clock.advance(EIGHT_DAYS);
+    world.shelf.faults.heal();
+    let answer = turn_on(&publisher, "ask-on-again").await.unwrap();
+    assert!(matches!(answer, Phase::Starting | Phase::On), "{answer:?}");
+    settle(&publisher).await;
+    assert_eq!((world.phase().await, world.says("a")), (Phase::On, Some(1)));
 }

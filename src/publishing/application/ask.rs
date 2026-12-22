@@ -164,8 +164,9 @@ impl<H: Host> Publisher<H> {
             let to = match wish.owner {
                 Some(owner) => {
                     let request = self.request_id()?;
+                    let remembered = self.settings.request_remembered;
                     from.clone()
-                        .turned_on(owner.clone(), request, self.now_ms())
+                        .turned_on(owner.clone(), request, self.now_ms(), remembered)
                 }
                 None => from.clone().turned_off(),
             };
@@ -176,7 +177,10 @@ impl<H: Host> Publisher<H> {
                 by: Some(wish.by.clone()),
                 asked: Some(asked.clone()),
             };
-            match self.change(to, Facts::Keep, record, self.now_ms()).await {
+            match self
+                .change(to, Facts::Keep, Some(record), self.now_ms())
+                .await
+            {
                 Ok(()) => return Ok(phase),
                 Err(Halt::Moved) => {
                     if self.was_asked(&asked).await? {

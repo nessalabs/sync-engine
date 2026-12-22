@@ -1,11 +1,15 @@
 //! The publisher against a small host that can fail at every call.
 
+#[path = "random/mod.rs"]
+mod random;
 #[path = "publishing/toy/mod.rs"]
 mod toy;
 
 #[path = "publishing/helpers.rs"]
 mod helpers;
 
+#[path = "publishing/anything.rs"]
+mod anything;
 #[path = "publishing/asking.rs"]
 mod asking;
 #[path = "publishing/breaking.rs"]

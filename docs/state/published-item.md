@@ -40,5 +40,6 @@ The publisher saves this state. The shelf owns the attempt that may write to an 
 | The item is wanted again while a removal is on its way | The entry the shelf still shows is not trusted. The state stays Leaving until a new save is answered |
 | A write to the publisher's own store lands late | It names the version it was made from, so the store refuses it |
 | The shelf loses the entry | The next comparison finds that and sends it again |
+| The shelf is put back from a backup | Its run has a new number, so every entry is looked into again. An old entry can have the revision that is known here |
 
-**Not covered here:** what the entry holds, keys, and a shelf that was restored from a backup. See the [design](../design/publishing-and-shared-logs.md#publishing).
+**Not covered here:** what the entry holds, and keys. See the [design](../design/publishing-and-shared-logs.md#publishing).

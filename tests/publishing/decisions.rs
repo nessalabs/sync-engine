@@ -139,7 +139,7 @@ fn next(standing: &Standing<&str>, signed_in: bool, now_ms: u64) -> StandingStep
 
 fn starting() -> Standing<&'static str> {
     let off = Standing::off(id("me"));
-    off.turned_on("owner", id("start"), 10).unwrap()
+    off.turned_on("owner", id("start"), 10, REMEMBERED).unwrap()
 }
 
 fn on(run: u64) -> Standing<&'static str> {
@@ -199,11 +199,25 @@ fn a_refused_run_ends_here_only_when_the_shelf_has_none_open() {
 
 #[test]
 fn nothing_is_turned_on_or_off_twice() {
-    assert_eq!(on(1).turned_on("other", id("next"), 9), None);
+    let next = |from: Standing<_>, now_ms| from.turned_on("other", id("next"), now_ms, REMEMBERED);
+    assert_eq!(next(on(1), 10 + OLD), None);
+    assert_eq!(next(starting(), 10 + OLD - 1), None);
     assert_eq!(Standing::<&str>::off(id("me")).turned_off(), None);
     let stopping = on(1).turned_off().unwrap();
     assert_eq!(stopping.clone().turned_off(), None);
-    assert_eq!(stopping.turned_on("owner", id("next"), 9), None);
+    assert_eq!(next(stopping, 10 + OLD), None);
+}
+
+#[test]
+fn turning_on_again_renews_a_start_the_shelf_may_have_forgotten() {
+    let next = starting().turned_on("other", id("next"), 10 + OLD, REMEMBERED);
+    let next = next.unwrap();
+    assert_eq!((next.phase, next.owner), (Phase::Starting, Some("other")));
+    let start = LastStart::Unanswered {
+        request: id("next"),
+        asked_at_ms: 10 + OLD,
+    };
+    assert_eq!(next.start, start);
 }
 
 #[test]
