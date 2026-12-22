@@ -118,7 +118,7 @@ impl<H: Host> LogSession<H> {
         self.receipt(asked).await
     }
 
-    async fn permit(&self, permission: Permission<'_, H::Caller>) -> Result<(), Refusal> {
+    async fn permit(&mut self, permission: Permission<'_, H::Caller>) -> Result<(), Refusal> {
         match permission {
             Permission::Ask(caller) if !self.may(caller, Ask::Write).await? => {
                 Err(Refusal::ReadOnly)

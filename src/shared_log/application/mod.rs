@@ -13,7 +13,7 @@ pub use connection::{Event, Events, WhenEnded};
 pub use join::{Joined, Joiner, Member};
 pub use outside::{Outside, ShownOutside};
 pub use ports::{
-    Access, Ask, Change, Claimed, Copy, Entry, Host, Inspected, LogStore, Merge, MergeProblem,
-    Merged, Ports, Receipt, StoreProblem,
+    Access, Answer, Ask, Change, Claimed, Copy, Entry, Host, Inspected, LogStore, Merge,
+    MergeProblem, Merged, Ports, Receipt, StoreProblem,
 };
 pub use session::{At, LogSession, OpenProblem, Refusal, SinceCopy};

@@ -227,7 +227,7 @@ They are built, and [ports.rs](../../src/shared_log/application/ports.rs) owns t
 | Port | What it is for |
 | --- | --- |
 | `LogStore` | Claims a log under a new session number, takes one entry at a time, saves a copy, keeps receipts and who holds a writer number |
-| `Access` | Whether a caller may read or write. It can also say that it can't tell now |
+| `Access` | Whether a caller may read or write. It can also say that it can't tell now, or that the log is gone, which ends the session for everybody |
 | `Merge`, `Merged` | Documents that take changes in any order: apply, inspect, edit, compare, measure, and give what somebody lacks |
 
 `Person` and `Author` are two types because someone who typed offline may come back from another app: the person is the same, so the writer number is still theirs, and the change is saved with where it came from.

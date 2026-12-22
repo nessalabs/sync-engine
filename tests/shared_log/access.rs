@@ -5,12 +5,13 @@ with_each_merge!(
     access_that_ends_is_noticed_with_the_next_change,
     asking_again_ends_only_who_is_affected,
     access_that_cannot_be_told_changes_nothing,
+    a_log_that_access_says_is_gone_ends_for_everybody,
 );
 
 mod cases {
     use crate::world::{text, TestMerge, World};
     use nessa_sync::broken::Fault;
-    use nessa_sync::shared_log::application::{Ask, Refusal};
+    use nessa_sync::shared_log::application::{Ask, Permission, Refusal};
     use nessa_sync::shared_log::domain::{Ended, Piece};
 
     pub async fn whoever_may_only_read_changes_nothing(merge: impl TestMerge) {
@@ -70,6 +71,39 @@ mod cases {
             Some(Ended::Reload),
             "it can't be told"
         );
+    }
+
+    pub async fn a_log_that_access_says_is_gone_ends_for_everybody(merge: impl TestMerge) {
+        for how in 0..4 {
+            let (world, mut session) = World::with(merge.clone(), "one").await;
+            let mut ana = world.join(&mut session, "ana").await;
+            let mut ben = world.join(&mut session, "ben").await;
+            let callers: Vec<_> = session.members().map(|one| *one.caller).collect();
+            assert_eq!(callers, ["ana", "ben"]);
+            let change = ana.writes("!");
+            world.ports.access.all_gone();
+            let calls = world.ports.access.faults.calls();
+            let refused = match how {
+                0 => ana.sends(&mut session, &change).await.err(),
+                1 => world.try_join(&mut session, "cam").await.err(),
+                2 => {
+                    let request = crate::world::id("ask");
+                    let asked = crate::world::asked(&request, "what");
+                    let permission = Permission::Ask(&"ana");
+                    session.answered(permission, &asked).await.err()
+                }
+                _ => {
+                    session.ask_again(|_| true).await;
+                    session.ready().err()
+                }
+            };
+            assert_eq!(refused, Some(Refusal::Removed), "{how}");
+            assert_eq!(world.ports.access.faults.calls(), calls + 1, "{how}");
+            assert_eq!(session.ended(), Some(Ended::Removed));
+            for one in [&mut ana, &mut ben] {
+                assert_eq!(one.catch_up().await, Some(Ended::Removed), "{how}");
+            }
+        }
     }
 
     pub async fn access_that_cannot_be_told_changes_nothing(merge: impl TestMerge) {

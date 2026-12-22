@@ -5,8 +5,8 @@
 
 use nessa_sync::broken::{Broken, Fault};
 use nessa_sync::shared_log::application::{
-    Access, Ask, Asked, Event, Host, Joined, Joiner, LogSession, Merge, Merged, Permission, Ports,
-    Refusal, Written,
+    Access, Answer, Ask, Asked, Event, Host, Joined, Joiner, LogSession, Merge, Merged, Permission,
+    Ports, Refusal, Written,
 };
 use nessa_sync::shared_log::domain::{Id, Limits, TextEdit};
 use nessa_sync::shared_log::infrastructure::{MemoryStore, Noted, YrsDoc, YrsMerge};
@@ -39,9 +39,11 @@ impl Host for Notes {
 struct Members(Broken);
 
 impl Access<Notes> for Members {
-    async fn may(&self, _: &Id, caller: &&'static str, _: Ask) -> Option<bool> {
+    async fn may(&self, _: &Id, caller: &&'static str, _: Ask) -> Answer {
         let may = ["ana", "ben"].contains(caller);
-        self.0.call((), (), move || Ok(may)).await.ok()
+        let answer = if may { Answer::Yes } else { Answer::No };
+        let answered = self.0.call((), (), move || Ok(answer)).await;
+        answered.unwrap_or(Answer::Unknown)
     }
 }
 
