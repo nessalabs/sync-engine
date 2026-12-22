@@ -45,7 +45,9 @@ pub struct Asked<'a, Person> {
 }
 
 impl<Person> Asked<'_, Person> {
-    fn digest(&self) -> [u8; 32] {
+    /// What a [`Receipt`](super::ports::Receipt) keeps of it, for a host that compares
+    /// one itself.
+    pub fn digest(&self) -> [u8; 32] {
         Sha256::digest(self.what).into()
     }
 }
