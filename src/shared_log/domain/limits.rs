@@ -5,7 +5,8 @@ pub struct Limits {
     pub content_bytes: usize,
     /// The merged state, which also remembers what was deleted.
     pub state_bytes: usize,
-    /// One change, with all its pieces.
+    /// One change that a connection brings, with all its pieces. The host's own edits are
+    /// held to the content and the merged state alone.
     pub change_bytes: usize,
     /// Connections at once.
     pub connections: usize,

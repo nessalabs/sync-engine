@@ -7,23 +7,28 @@ with_each_merge!(
     a_copy_with_our_own_changes_is_let_in,
     who_brings_it_must_be_allowed_to_write,
     people_outside_are_shown_and_leave_with_who_shows_them,
+    however_many_are_here_whoever_joins_sees_them,
 );
 
 mod cases {
     use crate::world::{edit, joiner, text, Fact, Session, TestDoc, TestMerge, Toy, World};
     use nessa_sync::shared_log::application::{
-        Ask, Event, Joiner, Merged, Outside, Refusal, ShownOutside,
+        Ask, Event, Joined, Joiner, Merged, Outside, Refusal, ShownOutside,
     };
     use nessa_sync::shared_log::domain::{Ended, WriterId, FIRST_OUTSIDE_WRITER};
 
     const MIA: Outside<&str> = Outside::One("mia");
 
     async fn carrier<M: TestMerge>(session: &mut Session<M>) -> WriterId {
+        stays(session).await.writer
+    }
+
+    async fn stays<M: TestMerge>(session: &mut Session<M>) -> Joined<&'static str> {
         let joiner: Joiner<Toy<M>> = Joiner {
             is_shown: false,
             ..joiner("ana")
         };
-        session.join(joiner, None).await.unwrap().writer
+        session.join(joiner, None).await.unwrap()
     }
 
     /// Somebody elsewhere has all the text and types more.
@@ -177,7 +182,8 @@ mod cases {
     pub async fn people_outside_are_shown_and_leave_with_who_shows_them(merge: impl TestMerge) {
         let (world, mut session) = World::with(merge, "one").await;
         let mut ben = world.join(&mut session, "ben").await;
-        let carrier = carrier(&mut session).await;
+        let stays = stays(&mut session).await;
+        let carrier = stays.writer;
         let writer = WriterId::new(FIRST_OUTSIDE_WRITER);
         let shown = |writer, data| ShownOutside {
             author: "mia",
@@ -201,8 +207,51 @@ mod cases {
         let large = vec![0; world.limits.presence_bytes + 1];
         let large = session.show_outside(carrier, shown(writer, Some(large)));
         assert_eq!(large, Err(Refusal::TooLarge));
+        let mut late = world.join(&mut session, "cam").await;
+        assert!(matches!(
+            ben.event().await,
+            Some(Event::Presence { by: "cam", .. })
+        ));
+        assert!(matches!(
+            late.event().await,
+            Some(Event::Presence { by: "ben", .. })
+        ));
+        assert_eq!(late.event().await, event(true, Some(vec![1])));
         session.disconnect(carrier, Ended::Left);
-        assert_eq!(ben.event().await, event(false, None));
-        assert_eq!(ben.event().await, None);
+        for one in [&mut ben, &mut late] {
+            assert_eq!(one.event().await, event(false, None));
+            assert_eq!(one.event().await, None);
+        }
+    }
+
+    pub async fn however_many_are_here_whoever_joins_sees_them(merge: impl TestMerge) {
+        let mut world = World::new(merge);
+        world.limits.waiting_events = 2;
+        let mut session = world.open().await;
+        let stays = stays(&mut session).await;
+        let carrier = stays.writer;
+        for more in 0..10 {
+            let shown = ShownOutside {
+                author: "mia",
+                writer: WriterId::new(FIRST_OUTSIDE_WRITER + more),
+                data: Some(vec![1]),
+            };
+            session.show_outside(carrier, shown).unwrap();
+        }
+        let gone = ShownOutside {
+            author: "mia",
+            writer: WriterId::new(FIRST_OUTSIDE_WRITER),
+            data: None,
+        };
+        session.show_outside(carrier, gone).unwrap();
+        let mut late = world.join(&mut session, "ben").await;
+        for more in 1..10 {
+            let event = late.event().await;
+            let expected = WriterId::new(FIRST_OUTSIDE_WRITER + more);
+            assert!(
+                matches!(event, Some(Event::Presence { writer, here: true, .. }) if writer == expected)
+            );
+        }
+        assert_eq!(late.event().await, None);
     }
 }

@@ -1,6 +1,6 @@
 //! Changes that one connection brings for people elsewhere.
 
-use super::connection::{Connection, Event};
+use super::connection::{Connection, Event, Outsider};
 use super::ports::{Host, LogStore, Merged};
 use super::session::{LogSession, Refusal};
 use crate::shared_log::domain::WriterId;
@@ -94,7 +94,8 @@ impl<H: Host> LogSession<H> {
         Ok(())
     }
 
-    /// Shows the others somebody who is elsewhere. They leave with this connection.
+    /// Shows the others somebody who is elsewhere, also those who join later. They leave
+    /// with this connection.
     ///
     /// # Errors
     /// When the number isn't from outside, or it is too much.
@@ -119,7 +120,11 @@ impl<H: Host> LogSession<H> {
         if data.is_none() {
             one.shows.remove(&writer);
         } else if one.shows.len() < most || one.shows.contains_key(&writer) {
-            one.shows.insert(writer, author.clone());
+            let outsider = Outsider {
+                author: author.clone(),
+                data: data.clone(),
+            };
+            one.shows.insert(writer, outsider);
         } else {
             return Err(Refusal::TooLarge);
         }
@@ -134,10 +139,10 @@ impl<H: Host> LogSession<H> {
     }
 
     pub(super) fn outside_left(&self, gone: &Connection<H>) {
-        for (writer, by) in &gone.shows {
+        for (writer, outsider) in &gone.shows {
             let left = Event::Presence {
                 writer: *writer,
-                by: by.clone(),
+                by: outsider.author.clone(),
                 here: false,
                 data: None,
             };

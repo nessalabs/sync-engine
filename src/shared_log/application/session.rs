@@ -115,8 +115,8 @@ pub(super) struct Save<H: Host> {
 
 impl<H: Host> LogSession<H> {
     /// Claims a log and reads it. `see` is shown the document at the saved copy, or empty
-    /// at place 0 when there is none, and at each place after it, because the text there can't be had later. Returns what the
-    /// host saved for itself too.
+    /// at place 0 when there is none, and at each place after it, because the text there
+    /// can't be had later. Returns what the host saved for itself too.
     ///
     /// Ask first whether whoever wants it may see it: a claim ends the session before.
     ///

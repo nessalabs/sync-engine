@@ -250,14 +250,14 @@ They are built, and [ports.rs](../../src/shared_log/application/ports.rs) owns t
 
 With the feature `yrs` the document type also gives the `text` of each allowed text, and an `Edit` names one, a place in it, how much goes and what comes. A host can open documents of its own through `Merge`.
 
-**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show_outside` can show several such people through one connection.
+**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show_outside` can show several such people through one connection, and whoever joins later is told of them first.
 
 ### What the engine does, and what it leaves
 
 | The engine | The host |
 | --- | --- |
 | Hands out writer numbers below 2^31, holds the others for whoever first used them, and checks that a change uses only its person's | Names the person |
-| Checks sizes: the text, the merged state, a change in pieces, one connection's unread changes, presence | Gives the limits |
+| Checks sizes: the text, the merged state, a change that a connection brings, one connection's unread changes, presence | Gives the limits |
 | Tells joiners what they lack, then every later change in order, or ends their connection | Gives connections their transport |
 | Saves a copy of the state when asked, and refuses while a write is on its way | Says when, and never while it still needs an earlier place |
 | `append`: saves a change the host made to the merged document itself, such as an agent's edit | Holds the permission for as long as `append` runs |

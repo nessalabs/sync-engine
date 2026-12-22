@@ -1,6 +1,6 @@
 use super::ports::Host;
 use crate::shared_log::domain::{Ended, Pieces, WriterId};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 
@@ -31,6 +31,12 @@ pub enum Event<Author> {
     Ended(Ended),
 }
 
+/// Somebody elsewhere whom a connection shows.
+pub(super) struct Outsider<Author> {
+    pub(super) author: Author,
+    pub(super) data: Option<Vec<u8>>,
+}
+
 pub(super) struct Connection<H: Host> {
     pub(super) caller: H::Caller,
     pub(super) person: H::Person,
@@ -39,7 +45,7 @@ pub(super) struct Connection<H: Host> {
     pub(super) can_write: bool,
     pub(super) is_shown: bool,
     pub(super) presence: Option<Vec<u8>>,
-    pub(super) shows: HashMap<WriterId, H::Author>,
+    pub(super) shows: BTreeMap<WriterId, Outsider<H::Author>>,
     pub(super) pieces: Pieces,
     pub(super) out: Out<H::Author>,
 }
@@ -47,6 +53,20 @@ pub(super) struct Connection<H: Host> {
 impl<H: Host> Connection<H> {
     pub(super) fn here(&self) -> Event<H::Author> {
         self.presence_event(true, self.presence.clone())
+    }
+
+    /// Everybody the others see through this connection.
+    pub(super) fn everybody_here(&self) -> impl Iterator<Item = Event<H::Author>> + '_ {
+        let outside = self.shows.iter().map(|(writer, one)| Event::Presence {
+            writer: *writer,
+            by: one.author.clone(),
+            here: true,
+            data: one.data.clone(),
+        });
+        self.is_shown
+            .then(|| self.here())
+            .into_iter()
+            .chain(outside)
     }
 
     pub(super) fn gone(&self) -> Event<H::Author> {
@@ -70,7 +90,8 @@ pub(super) struct Out<Author> {
 }
 
 impl<Author> Out<Author> {
-    pub(super) fn open(most: usize) -> (Self, Events<Author>) {
+    /// `first` is told before anything else and doesn't count as waiting.
+    pub(super) fn open(most: usize, first: VecDeque<Event<Author>>) -> (Self, Events<Author>) {
         let most = most.max(1);
         let (sender, receiver) = mpsc::channel(most);
         let (ended, end) = watch::channel(None);
@@ -80,6 +101,7 @@ impl<Author> Out<Author> {
             most,
         };
         let events = Events {
+            first,
             events: receiver,
             end: WhenEnded(end),
             is_told: false,
@@ -111,6 +133,7 @@ impl<Author> Out<Author> {
 /// What one connection is told. Dropping it leaves.
 #[derive(Debug)]
 pub struct Events<Author> {
+    first: VecDeque<Event<Author>>,
     events: mpsc::Receiver<Event<Author>>,
     end: WhenEnded,
     is_told: bool,
@@ -147,6 +170,9 @@ impl<Author> Events<Author> {
             return None;
         }
         if self.end.ended().is_none() {
+            if let Some(event) = self.first.pop_front() {
+                return Some(event);
+            }
             if let Some(event) = self.events.recv().await {
                 if self.end.ended().is_none() {
                     return Some(event);

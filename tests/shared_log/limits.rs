@@ -4,6 +4,7 @@ use nessa_sync::shared_log::application::{Merged, Refusal};
 with_each_merge!(
     a_text_has_a_most_and_may_always_shrink,
     a_change_comes_in_pieces,
+    the_hosts_own_edits_are_held_to_what_the_document_may_weigh,
     only_so_many_connect,
     who_falls_behind_joins_again,
     what_somebody_shows_has_a_most,
@@ -93,6 +94,20 @@ mod cases {
         let ben = world.join(&mut session, "ben").await;
         let refused = ben.sends(&mut session, &longer).await;
         assert_eq!(refused, Err(Refusal::TooLarge));
+    }
+
+    pub async fn the_hosts_own_edits_are_held_to_what_the_document_may_weigh(
+        merge: impl TestMerge,
+    ) {
+        let mut world = World::sized(merge, 1 << 16);
+        world.limits.state_bytes = 1 << 20;
+        world.limits.change_bytes = 100;
+        let mut session = world.open().await;
+        let mut ana = world.join(&mut session, "ana").await;
+        let whole = "x".repeat(1_000);
+        assert_eq!(write(&mut session, 0, 0, &whole).await, Ok(1));
+        ana.agrees(&mut session).await;
+        assert_eq!(text(&mut session), whole);
     }
 
     pub async fn a_change_comes_in_pieces(merge: impl TestMerge) {

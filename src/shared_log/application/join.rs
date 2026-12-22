@@ -4,7 +4,7 @@ use super::connection::{Connection, Events, Out};
 use super::ports::{Ask, Host, LogStore, Merged};
 use super::session::{LogSession, Refusal, Save};
 use crate::shared_log::domain::{Ended, Piece, Pieces, WriterId};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Somebody who joins.
 pub struct Joiner<H: Host> {
@@ -70,7 +70,9 @@ impl<H: Host> LogSession<H> {
         let writer = store.new_writer(&self.log, self.number, &joiner.person);
         let writer = writer.await.map_err(|problem| self.fail(problem))?;
         self.holders.insert(writer, joiner.person.clone());
-        let (out, events) = Out::open(self.limits.waiting_events);
+        let others = self.connections.values();
+        let here = others.flat_map(Connection::everybody_here);
+        let (out, events) = Out::open(self.limits.waiting_events, here.collect());
         let connection = Connection {
             caller: joiner.caller,
             person: joiner.person,
@@ -79,15 +81,12 @@ impl<H: Host> LogSession<H> {
             can_write,
             is_shown: joiner.is_shown,
             presence: None,
-            shows: HashMap::new(),
+            shows: BTreeMap::new(),
             pieces: Pieces::default(),
             out,
         };
         if connection.is_shown {
             self.tell(&connection.here(), None);
-        }
-        for other in self.connections.values().filter(|other| other.is_shown) {
-            connection.out.send(other.here());
         }
         self.connections.insert(writer, connection);
         Ok(Joined {
