@@ -348,16 +348,18 @@ impl<H: Host> LogSession<H> {
     }
 
     pub(super) fn tell(&mut self, event: &Event<H::Author>, from: Option<WriterId>) {
-        let others = self.connections.iter().filter(|(id, _)| Some(**id) != from);
-        let behind = others.filter(|(_, one)| !one.out.send(event.clone()));
-        let behind: Vec<WriterId> = behind.map(|(id, _)| *id).collect();
+        let others = self.connections.iter_mut();
+        let others = others.filter(|(id, _)| Some(**id) != from);
+        let behind = others.filter_map(|(id, one)| (!one.out.send(event.clone())).then_some(*id));
+        let behind: Vec<WriterId> = behind.collect();
         for id in behind {
             self.disconnect(id, Ended::Behind);
         }
     }
 
-    pub(super) fn show_presence(&self, from: WriterId, event: &Event<H::Author>) {
-        let others = self.connections.iter().filter(|(id, _)| **id != from);
+    pub(super) fn show_presence(&mut self, from: WriterId, event: &Event<H::Author>) {
+        let others = self.connections.iter_mut();
+        let others = others.filter(|(id, _)| **id != from);
         for (_, other) in others {
             other.out.show(event.clone());
         }

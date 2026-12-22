@@ -11,6 +11,7 @@ pub struct Limits {
     /// Connections at once.
     pub connections: usize,
     /// What one connection hasn't read yet. One that falls behind has to join again.
+    /// People who come or go one after the other, up to this many, count as one.
     pub waiting_events: usize,
     /// What one connection shows of itself, such as a cursor.
     pub presence_bytes: usize,
