@@ -245,6 +245,12 @@ pub enum ShelfProblem {
 /// - A removal ends the attempt. Stopping a run ends every attempt in it.
 /// - The same request id gets the first answer again for as long as the host's
 ///   settings say.
+/// - A shelf that was put back from a backup gives each open run, and each run it opens
+///   later for any device, a number above every one it gave out, also after the backup.
+///   It can't know those, so whoever puts it back adds far more than there can have
+///   been to every device's count. Revisions count on from older ones then, and don't
+///   tell an old entry from a new one. A new run makes the publisher look into all of
+///   its entries.
 pub trait Shelf<H: Host>: Send + Sync {
     /// Opens a run for the session's device.
     fn start(

@@ -89,17 +89,24 @@ impl<Owner> Standing<Owner> {
         match (self.phase, signed_in, &self.start) {
             (Phase::Off, ..) | (Phase::Stopping, false, _) => StandingStep::Rest,
             (Phase::Starting | Phase::On, false, _) => StandingStep::BecomeOwed,
-            (_, true, LastStart::Unanswered { asked_at_ms, .. }) => {
-                let age = u128::from(now_ms.saturating_sub(*asked_at_ms));
-                if age < remembered.as_millis() {
-                    StandingStep::Start
-                } else {
-                    StandingStep::Learn
-                }
+            (_, true, LastStart::Unanswered { .. }) if self.is_too_old(now_ms, remembered) => {
+                StandingStep::Learn
             }
+            (_, true, LastStart::Unanswered { .. }) => StandingStep::Start,
             (Phase::Stopping, true, _) => StandingStep::Stop,
             (_, true, LastStart::Answered { run }) => StandingStep::Follow { run: *run },
             (_, true, LastStart::None) => StandingStep::Learn,
+        }
+    }
+
+    /// Whether its start has no answer and the shelf may have forgotten it by now.
+    fn is_too_old(&self, now_ms: u64, remembered: Duration) -> bool {
+        match &self.start {
+            LastStart::Unanswered { asked_at_ms, .. } => {
+                let age = u128::from(now_ms.saturating_sub(*asked_at_ms));
+                age >= remembered.as_millis()
+            }
+            LastStart::None | LastStart::Answered { .. } => false,
         }
     }
 
@@ -119,10 +126,23 @@ impl<Owner> Standing<Owner> {
         }
     }
 
-    /// Turned on for `owner`, or nothing when it is not off.
+    /// Turned on for `owner`, or nothing when that is under way or done. A start that is
+    /// too old to be asked again is made anew: what is learned instead of asking it could
+    /// turn publishing off, after somebody just turned it on.
     #[must_use]
-    pub fn turned_on(self, owner: Owner, request: Id, now_ms: u64) -> Option<Self> {
-        (self.phase == Phase::Off).then(|| Self {
+    pub fn turned_on(
+        self,
+        owner: Owner,
+        request: Id,
+        now_ms: u64,
+        remembered: Duration,
+    ) -> Option<Self> {
+        let starts = match self.phase {
+            Phase::Off => true,
+            Phase::Starting => self.is_too_old(now_ms, remembered),
+            Phase::On | Phase::Stopping => false,
+        };
+        starts.then(|| Self {
             owner: Some(owner),
             ..self.asking(request, now_ms)
         })

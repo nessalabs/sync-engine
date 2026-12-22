@@ -536,3 +536,40 @@ async fn an_item_can_be_left_out_for_one_account_alone() {
     settle(&publisher).await;
     assert_eq!(world.shelf.held(), 0);
 }
+
+#[tokio::test]
+async fn a_new_change_is_sent_after_an_old_backup_was_sealed_again() {
+    let desk = World::new();
+    let laptop = desk.beside(LAPTOP);
+    desk.source.write(PERSON, "a", "x");
+    let publisher = publishes(&desk).await;
+    let backup = desk.shelf.backup();
+    desk.source.write(PERSON, "a", "y");
+    settle(&publisher).await;
+    assert_eq!(desk.says("a"), Some(2));
+    desk.shelf.restore(backup);
+    let other = laptop.publisher();
+    let from = desk.shelf.entry_at(DESK, "a").unwrap().entry.key;
+    let to = laptop.packing.new_version(&from.name);
+    other.reseal(&place(DESK, "a"), &from, &to).await.unwrap();
+    for _ in 0..3 {
+        desk.clock.advance(SEVEN_HOURS);
+        settle(&publisher).await;
+    }
+    assert_eq!(desk.says("a"), Some(2));
+}
+
+#[tokio::test]
+async fn a_restored_shelf_that_names_the_old_run_again_is_followed() {
+    let world = World::new();
+    world.source.write(PERSON, "a", "x");
+    let publisher = world.publisher();
+    turn_on(&publisher, "ask-on").await.unwrap();
+    world.shelf.faults.break_call(0, Fault::LoseAnswer);
+    publisher.work().await;
+    assert_eq!(world.phase().await, Phase::Starting);
+    let backup = world.shelf.backup();
+    world.shelf.restore(backup);
+    settle(&publisher).await;
+    assert_eq!((world.phase().await, world.says("a")), (Phase::On, Some(1)));
+}

@@ -198,8 +198,13 @@ impl ToyShelf {
         self.kept.lock().unwrap().clone()
     }
 
-    pub fn restore(&self, backup: Kept) {
-        *self.kept.lock().unwrap() = backup;
+    /// Puts the shelf back, with a new number for each open run.
+    pub fn restore(&self, mut backup: Kept) {
+        let mut kept = self.kept.lock().unwrap();
+        for (device, (run, _)) in &mut backup.runs {
+            *run = kept.runs.get(device).map_or(*run, |now| now.0.max(*run)) + 1;
+        }
+        *kept = backup;
     }
 
     /// The bytes of one version, or nothing when the entry doesn't have it.

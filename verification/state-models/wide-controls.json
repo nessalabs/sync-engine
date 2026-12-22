@@ -126,7 +126,7 @@
     "owner": "published-item",
     "name": "overlook-an-entry-that-went-missing",
     "rule": "CatchesUp",
-    "from": "MissingOrOld == shelf.copy < at",
+    "from": "MissingOrOld == at # 0 /\\ (shelf.copy = 0 \\/ ~NotOlder)",
     "to": "MissingOrOld == FALSE",
     "bounds": {
       "Fades": 1
@@ -180,6 +180,36 @@
       "Unsaved": "TRUE",
       "MaxLost": 2,
       "MaxGen": 3
+    }
+  },
+  {
+    "owner": "published-item",
+    "name": "put-a-shelf-back-under-the-same-run",
+    "rule": "CatchesUp",
+    "from": "RestoredRun == shelf.run + 1",
+    "to": "RestoredRun == shelf.run",
+    "bounds": {
+      "Restores": 1
+    }
+  },
+  {
+    "owner": "publishing-run",
+    "name": "turn-on-again-with-a-start-that-is-too-old",
+    "rule": "TurnedOnStays",
+    "from": "StartsAnew(a) == phase[a] = \"off\" \\/ ask[a].old",
+    "to": "StartsAnew(a) == phase[a] = \"off\"",
+    "bounds": {
+      "TurnsOn": 2
+    }
+  },
+  {
+    "owner": "publishing-run",
+    "name": "sign-out-without-writing-what-is-off",
+    "rule": "FailedStaysOff",
+    "from": "WritesWhatIsOff == TRUE",
+    "to": "WritesWhatIsOff == FALSE",
+    "bounds": {
+      "LateWrites": 1
     }
   }
 ]

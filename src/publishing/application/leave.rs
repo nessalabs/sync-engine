@@ -102,6 +102,8 @@ impl<H: Host> Publisher<H> {
         }
     }
 
+    /// What is off is written too, and leaves no record. A turning on that was given up
+    /// on doesn't fit the new version, so it can't land in the next sign-in.
     async fn write_sign_out(
         &self,
         account: &Id,
@@ -109,13 +111,17 @@ impl<H: Host> Publisher<H> {
         at_ms: u64,
     ) -> Result<(), Halt> {
         for _ in 0..MOST_RACES {
-            let Some(to) = self.standing_of(account).await?.turned_off() else {
-                return Ok(());
-            };
-            let record = Record {
+            let from = self.standing_of(account).await?;
+            let owed = from.clone().turned_off();
+            let record = owed.is_some().then(|| Record {
                 cause: Cause::SignedOut,
                 by: by.clone(),
                 asked: None,
+            });
+            let to = match owed {
+                Some(owed) => owed,
+                None if from.phase == Phase::Off => from,
+                None => return Ok(()),
             };
             match self.change(to, Facts::Keep, record, at_ms).await {
                 Err(Halt::Moved) => {}

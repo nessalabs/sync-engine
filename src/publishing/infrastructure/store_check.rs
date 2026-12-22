@@ -6,6 +6,9 @@ use crate::publishing::application::{
 };
 use crate::publishing::domain::{Fact, Id, Item, Phase, Standing, There, Trouble};
 use std::fmt::Debug;
+use std::time::Duration;
+
+const REMEMBERED: Duration = Duration::from_secs(60);
 
 /// Values of the host's own types to check its store with.
 #[derive(Clone, Debug)]
@@ -108,7 +111,7 @@ impl<H: Host> Check<'_, H> {
         let off = self.standing(account).await;
         let before = off.version;
         let on = off
-            .turned_on(self.samples.owner.clone(), id("start"), 5)
+            .turned_on(self.samples.owner.clone(), id("start"), 5, REMEMBERED)
             .expect("it is off")
             .started(run);
         self.stand(before, on, Facts::ForgetWhatTheySay, None)
@@ -132,7 +135,9 @@ impl<H: Host> Check<'_, H> {
         );
         let off = Standing::off(id("one"));
         let owner = self.samples.owner.clone();
-        let starting = off.turned_on(owner, id("start"), 5).expect("it is off");
+        let starting = off
+            .turned_on(owner, id("start"), 5, REMEMBERED)
+            .expect("it is off");
         let asked = self.asked("ask-1", "one", Ask::TurnOn);
         same(
             "a new request",

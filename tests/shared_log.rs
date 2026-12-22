@@ -1,7 +1,12 @@
 //! One log changed by many people, with a store and access that can fail at any call.
 
+#[path = "random/mod.rs"]
+mod random;
+
 #[path = "shared_log/access.rs"]
 mod access;
+#[path = "shared_log/anything.rs"]
+mod anything;
 #[path = "shared_log/appending.rs"]
 mod appending;
 #[path = "shared_log/breaking.rs"]

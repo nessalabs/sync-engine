@@ -286,3 +286,21 @@ async fn a_stop_done_meanwhile_is_not_done_again() {
     settle(&publisher).await;
     assert!(world.shelf.is_open(DESK));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_turn_on_that_was_given_up_on_does_not_come_after_a_sign_out() {
+    for call in 0..12 {
+        let world = World::new();
+        world.source.write(PERSON, "a", "x");
+        let publisher = world.publisher();
+        world.store.faults.break_call(call, Fault::ArriveLate);
+        let answer = turn_on(&publisher, "ask-on").await;
+        world.store.faults.heal();
+        leaves(&publisher).await;
+        world.signs_in(&publisher, Some(signed_in(ME, DESK)));
+        world.store.faults.late_calls_arrive();
+        settle(&publisher).await;
+        let ended = (world.phase().await, world.shelf.held());
+        assert_eq!(ended, (Phase::Off, 0), "call {call} answered {answer:?}");
+    }
+}

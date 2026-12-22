@@ -6,7 +6,7 @@ status: "implemented"
 summary: "A publisher writes down that an entry may be on the shelf before it sends anything, so an entry nobody remembers can't exist."
 parent: "sync"
 sources: ["src/publishing/domain/item.rs", "src/publishing/application/send.rs", "src/publishing/application/remove.rs", "src/publishing/application/follow.rs", "docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "357bc4d3ccb6bc2f6061287a206e53a8ce864902"
+sourceRevision: "c447641c497105b44ccf0a1728f876db64212e9a"
 diagramLinks: {}
 model:
   spec: tla/PublishedItem.tla
@@ -40,5 +40,6 @@ The publisher saves this state. The shelf owns the attempt that may write to an 
 | The item is wanted again while a removal is on its way | The entry the shelf still shows is not trusted. The state stays Leaving until a new save is answered |
 | A write to the publisher's own store lands late | It names the version it was made from, so the store refuses it |
 | The shelf loses the entry | The next comparison finds that and sends it again |
+| The shelf is put back from a backup | Its run has a new number, so every entry is looked into again. An old entry can have the revision that is known here |
 
-**Not covered here:** what the entry holds, keys, and a shelf that was restored from a backup. See the [design](../design/publishing-and-shared-logs.md#publishing).
+**Not covered here:** what the entry holds, and keys. See the [design](../design/publishing-and-shared-logs.md#publishing).

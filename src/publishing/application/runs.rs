@@ -26,13 +26,13 @@ impl<H: Host> Publisher<H> {
         &self,
         to: Standing<H::Owner>,
         facts: Facts,
-        record: Record<H::By>,
+        record: Option<Record<H::By>>,
         at_ms: u64,
     ) -> Result<(), Halt> {
         let change = Changed {
             before: to.version,
             to,
-            record: Some(record),
+            record,
             at_ms,
         };
         self.ports.store.change_standing(change, facts).await?;
@@ -50,7 +50,7 @@ impl<H: Host> Publisher<H> {
             by: None,
             asked: None,
         };
-        self.change(to, facts, record, self.now_ms()).await
+        self.change(to, facts, Some(record), self.now_ms()).await
     }
 
     /// Turns what another account has on into a stop that waits for it.

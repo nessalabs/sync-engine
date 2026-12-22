@@ -115,6 +115,7 @@ stateDiagram-v2
   [*] --> Off
   Off --> Starting: asked to turn on / save the request id
   Starting --> On: the shelf named the run
+  Starting --> Starting: too old to ask again, and asked to turn on / save a new request id
   Starting --> Off: too old to ask again, and no run is open
   On --> Starting: refused, another run is open
   On --> Off: refused, or compared, and no run is open
@@ -123,7 +124,7 @@ stateDiagram-v2
   Stopping --> Off: seen closed
 ```
 
-Signing out always leaves through `leave`, which saves the stop. Another account that signs in without it is noticed by the next round. If the first one is back before that, nothing was published for anyone else meanwhile, and its run goes on.
+Signing out always leaves through `leave`, which saves the stop. When nothing is on it saves the standing as it is, so that a turning on whose write was given up on finds another version and can't land in the next sign-in. Another account that signs in without it is noticed by the next round. If the first one is back before that, nothing was published for anyone else meanwhile, and its run goes on.
 
 `Stopping` is saved work. It is done first when that account is back, and never under another account.
 
@@ -162,6 +163,7 @@ They are built, and [ports.rs](../../src/publishing/application/ports.rs) owns t
 - `Packing` may answer "not now", for example when a vault is locked. The publisher waits and forgets nothing.
 - `Shelf` names each refusal: another run, something else that is no longer the newest (the attempt, the revision, a key), full, slow down, signed out, unreachable, or something about this item. The publisher reads again after the first two and never overwrites blindly.
 - `seen` is the newest revision this device has seen of an entry. Anything older doesn't count, also after a new sign-in. After the shelf was restored from a backup, the publisher saves again until it is past it.
+- **Restoring the shelf** takes one step from whoever does it: the count of run numbers goes up for every device, whether or not it has a run open, and each open run gets a new number from it. All of them have to be above every number that was given out, also after the backup. The restored shelf can't know those, so add far more than there can have been, such as a million. Without it, another device can seal an old entry again until its revision is the one this device knows, and the newer change is never sent. The new run makes the publisher look into every entry. What a device stopped after the backup is open again too, and one that is off doesn't look. Stop those runs in the same step where it is known which they are. The other way round, a device that turned on after the backup has no open run in it. It takes that for a stop on another device and turns off, and somebody has to turn it on again there.
 - `was_asked` answers a person's request once: the same id gets the first answer, and with another ask it is refused.
 - The source needs no head. A round walks `list` in pages and compares numbers. A hint from the host only makes it look sooner, and never cuts short a wait that the shelf asked for.
 
@@ -264,6 +266,8 @@ They are built, and [ports.rs](../../src/shared_log/application/ports.rs) owns t
 
 With the feature `yrs` the document type also gives the `text` of each allowed text, and an `Edit` names one, a place in it, how much goes and what comes. A host can open documents of its own through `Merge`.
 
+**A limit of the Yrs merge.** Each letter names the two it was typed between, and Yjs itself always names two that are neighbours for its author. Somebody who may edit can send a change by hand that names two others. The letters then stand in another order for some people than for others, and in another again once the document is opened from what was saved. No letter is lost, and only somebody who may edit can cause it. It isn't refused, because Yrs doesn't show whether two letters are neighbours when deleted ones lie between them. To find out, the whole document would have to be opened again for each change that is made while somebody else types beside it.
+
 **Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show_outside` can show several such people through one connection, and whoever joins later is told of them first. Who comes and who goes is always told, and a connection that can't take it any more ends. People who come or go one after the other wait as one event, up to as many as events may wait, so a carrier that arrives or leaves with 256 people doesn't make every open window join again. Only what somebody already here shows of themselves is skipped when much is waiting.
 
 ### What the engine does, and what it leaves
@@ -323,6 +327,9 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | A save arrives late | after a removal, a newer attempt or a stop | The shelf refuses it |
 | A start gets no answer | and the account leaves | The same start is asked again to learn its run, and that run is stopped |
 | A start gets no answer | for longer than the shelf remembers requests | The open runs are read instead. None open means off |
+| Somebody turns it on again | while such an old start is still waiting | A new start is asked, so it stays on |
+| Turning on gets no answer from the publisher's store | and lands after a sign-out | The sign-out wrote a new version, so the store refuses it |
+| The whole shelf is put back from a backup | at any time | Its runs have new numbers, so everything is looked at again |
 | The run is stopped elsewhere | while nothing is left to send | The next comparison finds it and turns publishing off |
 | Another account signs in | with no sign-out before it | The first account's run becomes a stop that is owed |
 | A request to turn on | was asked before a sign-out and gets there after it | Its pass is refused |
@@ -338,17 +345,17 @@ Records in `replication` have positions, and so does a log. A live editor still 
 
 | Model | What it follows | States |
 | --- | --- | --- |
-| [`PublishedItem`](../state/tla/PublishedItem.tla) | One item and its entry, with lost and late requests, a late write to the store, and a shelf that loses an entry | 1,643. Three wider runs, up to 893,039 |
+| [`PublishedItem`](../state/tla/PublishedItem.tla) | One item and its entry, with lost and late requests, a late write to the store, a shelf that loses an entry, and one that is put back from a backup | 1,660. Four wider runs, up to 902,706 |
 | [`ShelfRead`](../state/tla/ShelfRead.tla) | A read, sign-ins, forgetting, and a shelf that shows older entries. Two reads in the wider run | 877, and 560,780 wider |
-| [`PublishingRun`](../state/tla/PublishingRun.tla) | Turning on and off and leaving, for two accounts, also when the store can't be written | 1,319, and 5,873 wider |
+| [`PublishingRun`](../state/tla/PublishingRun.tla) | Turning on and off and leaving, for two accounts, also when the store can't be written or a write lands late | 1,319. Three wider runs, up to 181,445 |
 | [`SharedLog`](../state/tla/SharedLog.tla) | Two people, one agent request, two sessions, a saved copy and the host's facts | 74,518 |
 | [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,790. Four wider runs, up to 25,070 |
 
-`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 47 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
+`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 50 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 
-**Not in the models:** a shelf restored from a backup, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, and `settle` without an answer. Those are checked by tests that break every call in turn, which come with the code in steps 2, 6 and 9.
+**Not in the models:** a restored shelf that still answers an old start, a restart after a sign-out that couldn't be saved, writer numbers, size limits, presence, sealing again on this device, what an item holds, content that differs under the same numbers, and `settle` without an answer. Those are checked by tests that break every call in turn, which come with the code in steps 2, 6 and 9.
 
 ## Where each rule goes
 
