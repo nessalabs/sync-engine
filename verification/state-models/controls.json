@@ -82,5 +82,131 @@
     "rule": "ExactOffset",
     "from": "/\\ offset = 1",
     "to": "/\\ TRUE"
+  },
+  {
+    "owner": "published-item",
+    "name": "record-the-newest-change-instead-of-the-one-read",
+    "rule": "PublishedIsThere",
+    "from": "Recorded(c) == c",
+    "to": "Recorded(c) == src"
+  },
+  {
+    "owner": "published-item",
+    "name": "send-before-noting-that-an-entry-may-be-there",
+    "rule": "NoneForgotten",
+    "from": "BeforeSending == IF there = \"leaving\" THEN \"leaving\" ELSE \"maybe\"",
+    "to": "BeforeSending == there"
+  },
+  {
+    "owner": "published-item",
+    "name": "trust-the-shelf-while-a-removal-is-on-its-way",
+    "rule": "PublishedIsThere",
+    "from": "AlreadySays(c) == there # \"leaving\" /\\ shelf.copy = c",
+    "to": "AlreadySays(c) == shelf.copy = c"
+  },
+  {
+    "owner": "published-item",
+    "name": "remove-without-a-new-attempt",
+    "rule": "NoneForgotten",
+    "from": "FencesRemoval == TRUE",
+    "to": "FencesRemoval == FALSE"
+  },
+  {
+    "owner": "published-item",
+    "name": "a-removal-leaves-the-attempt-open",
+    "rule": "NoneForgotten",
+    "from": "EndsAttempt == TRUE",
+    "to": "EndsAttempt == FALSE"
+  },
+  {
+    "owner": "publishing-run",
+    "name": "call-it-off-before-the-shelf-let-go",
+    "rule": "NothingAfterOff",
+    "from": "AfterOff(p) == IF p = \"off\" THEN \"off\" ELSE \"stopping\"",
+    "to": "AfterOff(p) == \"off\""
+  },
+  {
+    "owner": "publishing-run",
+    "name": "start-again-whenever-the-run-is-refused",
+    "rule": "StoppedElsewhereStays",
+    "from": "AfterRefusal(a) == IF shelf[a].open THEN \"starting\" ELSE \"off\"",
+    "to": "AfterRefusal(a) == \"starting\""
+  },
+  {
+    "owner": "publishing-run",
+    "name": "take-a-save-for-a-stopped-run",
+    "rule": "NothingAfterOff",
+    "from": "RunFits(m) == shelf[m.who].open /\\ ",
+    "to": "RunFits(m) == "
+  },
+  {
+    "owner": "publishing-run",
+    "name": "open-again-for-an-answered-start",
+    "rule": "SignedOutIsOwed",
+    "from": "AnsweredBefore(m) == m.run <= shelf[m.who].start",
+    "to": "AnsweredBefore(m) == FALSE"
+  },
+  {
+    "owner": "publishing-run",
+    "name": "off-without-learning-an-unanswered-start",
+    "rule": "SignedOutIsOwed",
+    "from": "MustLearnStart(a) == ~ask[a].known",
+    "to": "MustLearnStart(a) == FALSE"
+  },
+  {
+    "owner": "publishing-run",
+    "name": "turn-on-during-a-sign-out",
+    "rule": "LeavingOnlyStops",
+    "from": "MayDecide == ~leaving",
+    "to": "MayDecide == TRUE"
+  },
+  {
+    "owner": "publishing-run",
+    "name": "work-for-an-account-that-is-signed-out",
+    "rule": "OnlyTheSignedIn",
+    "from": "WorksFor(a) == who = a",
+    "to": "WorksFor(a) == who # None /\\ (who = a \\/ phase[a] = \"stopping\")"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "count-a-change-before-the-log-has-it",
+    "rule": "OutsideIsKept",
+    "from": "THEN /\\ doc' = doc \\cup next.adds\n",
+    "to": "THEN /\\ doc' = doc\n"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "forget-that-the-room-holds-what-came-from-it",
+    "rule": "NoEcho",
+    "from": "/\\ mirror' = mirror \\cup next.adds\n",
+    "to": "/\\ mirror' = mirror\n"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "go-on-from-the-old-place-in-a-new-generation",
+    "rule": "OutsideIsKept",
+    "from": "  /\\ IF seen = gen\n",
+    "to": "  /\\ IF TRUE\n"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "a-copy-that-skips-a-change",
+    "rule": "CopyIsExact",
+    "from": "/\\ linked /\\ ~unfit /\\ held > copy.through",
+    "to": "/\\ linked /\\ held > copy.through"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "save-the-log-as-the-room-copy",
+    "rule": "CopyIsExact",
+    "from": "copy' = [through |-> held, adds |-> mirror]",
+    "to": "copy' = [through |-> held, adds |-> doc]"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "replace-without-reading-to-the-end",
+    "rule": "ReplacedKeepsAll",
+    "from": "  /\\ held = Len(room)\n  /\\ dropped'",
+    "to": "  /\\ dropped'"
   }
 ]

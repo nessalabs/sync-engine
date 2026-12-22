@@ -57,6 +57,14 @@ const pages = [...catalog.documents.values()].filter((p) => p.summary.model);
 const ids = new Set(pages.map((p) => p.summary.id));
 if (controls.some((c) => !ids.has(c.owner)))
   throw new Error("Control references unknown model owner");
+// TLC stops at the first broken rule, so a control checks only the one it names.
+const configWithOnly = (config, rule) =>
+  config
+    .split("\n")
+    .filter(
+      (line) => !/^\s*(INVARIANT|PROPERTY)\s/.test(line) || line.endsWith(rule),
+    )
+    .join("\n");
 const signal = new AbortController();
 process.once("SIGINT", () => signal.abort());
 process.once("SIGTERM", () => signal.abort());
@@ -96,7 +104,11 @@ for (const page of pages) {
     if (spec.split(c.from).length !== 2)
       throw new Error(`Mutation must match exactly once: ${c.name}`);
     const run = await service.checkText(
-      { ...input, spec: spec.replace(c.from, c.to) },
+      {
+        ...input,
+        spec: spec.replace(c.from, c.to),
+        config: configWithOnly(config, c.rule),
+      },
       signal.signal,
     );
     const passed =

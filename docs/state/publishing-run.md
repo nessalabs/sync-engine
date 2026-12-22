@@ -1,0 +1,43 @@
+---
+id: "publishing-run"
+title: "Turn publishing on and off"
+kind: "statechart"
+status: "proposed"
+summary: "Each turning on is a run named by the shelf. A run that wasn't stopped before a sign-out stays owed, and only its own account can stop it."
+parent: "sync"
+sources: ["docs/design/publishing-and-shared-logs.md"]
+sourceRevision: "876ea7de4b17ef75ecf0fe81fafd225ae7821069"
+diagramLinks: {}
+model:
+  spec: tla/PublishingRun.tla
+  config: tla/PublishingRun.cfg
+---
+
+# Leave nothing open behind you
+
+You sign out on a train without a connection. The sign-out has to finish, and your copies still have to go. So the stop is written down first, and it is the first thing done when you are back.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Off
+  Off --> Starting: turned on
+  Starting --> On: the shelf named the run
+  Starting --> Off: too old to ask again, no run open
+  On --> Starting: refused, another run is open
+  On --> Off: no run is open
+  Starting --> Stopping: turned off, or the account left
+  On --> Stopping: turned off, or the account left
+  Stopping --> Off: seen closed
+```
+
+The publisher saves the state for each account. The shelf owns the runs.
+
+| If this happens | Then |
+| --- | --- |
+| A start got no answer and the account leaves | The same request is asked again to learn its run, then that run is stopped |
+| The shelf has already forgotten that request | The open runs are read instead |
+| Another device stopped the run | Publishing turns off here. It never starts again by itself |
+| Another account signs in | Work stops at once. The first account's run waits for that account |
+| Someone turns publishing on during a sign-out | It is refused |
+
+**Not covered here:** how long a sign-out waits. See the [design](../design/publishing-and-shared-logs.md#leaving).

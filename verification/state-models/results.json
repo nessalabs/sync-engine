@@ -1,16 +1,16 @@
 {
-  "date": "2026-11-03T09:39:23.110Z",
-  "documents": 15,
+  "date": "2026-12-22T19:48:29.684Z",
+  "documents": 19,
   "baselines": [
     {
       "owner": "bounds",
-      "id": "e9bd8378-13eb-41b3-89c3-9c6b6c5f834e",
+      "id": "1131a39a-f1a1-4cca-ba6e-4fa762802d83",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:23.766Z",
+        "date": "2026-12-22T19:48:30.970Z",
         "config": "tla/RequestEcho.cfg",
         "modelDigest": "4201d00f853a96cf5b4f3c707069af0cccb08750be3aef0d95cc30584723a3ae",
         "states": 5,
@@ -24,13 +24,13 @@
     },
     {
       "owner": "catalogue",
-      "id": "1c32edbc-7350-4a6e-9d98-3200a6b480f3",
+      "id": "cd4bacc4-ca50-429c-959a-f769f2e08bdc",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:27.179Z",
+        "date": "2026-12-22T19:48:34.352Z",
         "config": "tla/CataloguePage.cfg",
         "modelDigest": "fdbb0847e9c50988975a756e897df3d8e8e3cb8082ab2d2786201937cbb03cee",
         "states": 5,
@@ -44,13 +44,13 @@
     },
     {
       "owner": "history",
-      "id": "9b6d67a0-5bc2-4a7c-b494-16df6f975f64",
+      "id": "9743c05e-91d0-4cc1-8654-0a565f289da0",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:30.576Z",
+        "date": "2026-12-22T19:48:37.795Z",
         "config": "tla/HistoryFence.cfg",
         "modelDigest": "67b3694ea93d50d6a89c0ae087e2471ed93d15d917d674d39e697ae382f97f1d",
         "states": 8,
@@ -64,13 +64,13 @@
     },
     {
       "owner": "progress",
-      "id": "061aa961-018e-42a1-b6bf-df6100120fd8",
+      "id": "d4c5134c-7900-4e71-afd8-7c64e0d0cba4",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:34.032Z",
+        "date": "2026-12-22T19:48:41.327Z",
         "config": "tla/CommitReceipt.cfg",
         "modelDigest": "189aab3f9a54df316b94495a06dce76757fe29537ce976de94a8ed7d5191e082",
         "states": 3,
@@ -82,14 +82,59 @@
       }
     },
     {
+      "owner": "published-item",
+      "id": "0ff8ba0d-91fd-40b8-bb66-f1cade7473db",
+      "state": "passed",
+      "message": "Every rule held. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:43.872Z",
+        "config": "tla/PublishedItem.cfg",
+        "modelDigest": "aff2d3a4f736af85627133804c774414380d907afb258625c11e0546a6288499",
+        "states": 1643,
+        "held": [
+          "PublishedIsThere",
+          "NoneForgotten",
+          "CatchesUp"
+        ],
+        "broke": [],
+        "unchecked": []
+      }
+    },
+    {
+      "owner": "publishing-run",
+      "id": "433863a0-1efb-4ebe-a8c0-904933beb9e7",
+      "state": "passed",
+      "message": "Every rule held. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:51.947Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "fd7a22dd244be018e0bc02ced56412a8d0cc572fd496ba934a2f78ff862fe6ae",
+        "states": 807,
+        "held": [
+          "NothingAfterOff",
+          "SignedOutIsOwed",
+          "LeavingOnlyStops",
+          "StoppedElsewhereStays",
+          "OnlyTheSignedIn",
+          "OwedStopsEnd"
+        ],
+        "broke": [],
+        "unchecked": []
+      }
+    },
+    {
       "owner": "records",
-      "id": "5a15b7dc-251b-4495-8b4d-5d1a9c4e9391",
+      "id": "bbc525a4-e098-41a3-b6d2-ebe21d4f180c",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:35.420Z",
+        "date": "2026-12-22T19:49:01.923Z",
         "config": "tla/RecordCommit.cfg",
         "modelDigest": "df48bb63f0337f1de9d3b2778460898dfb39bc17432ebf8d42d5efb26e657858",
         "states": 5,
@@ -102,14 +147,38 @@
       }
     },
     {
+      "owner": "shared-log-carry",
+      "id": "eb115fa5-461d-4afa-91be-b719fea5e95c",
+      "state": "passed",
+      "message": "Every rule held. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:05.369Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "83a221539ba85a95ed48504d70c17727925151e4b89a93fa5d92a2367d26edd9",
+        "states": 1572,
+        "held": [
+          "BothSidesTheSame",
+          "NothingForgotten",
+          "OutsideIsKept",
+          "CopyIsExact",
+          "NoEcho",
+          "ReplacedKeepsAll"
+        ],
+        "broke": [],
+        "unchecked": []
+      }
+    },
+    {
       "owner": "transfer",
-      "id": "2b8e94be-0db7-42c0-87b0-e50242ee083d",
+      "id": "f2884440-62ae-40c8-bc8b-a6fc28ab47da",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:38.858Z",
+        "date": "2026-12-22T19:49:13.563Z",
         "config": "tla/ArtifactPublish.cfg",
         "modelDigest": "0afaac78c0bbd2c033cf35717df9416721f93e107cb081e03a2e7fc78a7eedae",
         "states": 14,
@@ -129,19 +198,17 @@
       "owner": "bounds",
       "expected": "ExactScope",
       "passed": true,
-      "id": "5de3685c-2357-4cd2-a0e7-bac4393db204",
+      "id": "a7bcd604-54fc-43eb-b584-99c3f659dc72",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:25.125Z",
+        "date": "2026-12-22T19:48:32.110Z",
         "config": "tla/RequestEcho.cfg",
-        "modelDigest": "bf8d6a881dd9c9de3dadcea5cb3d0f5eac0943ca79acc1435df94ce01c261444",
+        "modelDigest": "fbc75c9a8dd4667bd14d8ccaad707291a4409e79b4e762648f6f0ee088f89129",
         "states": 6,
-        "held": [
-          "ExactOffset"
-        ],
+        "held": [],
         "broke": [
           {
             "rule": "ExactScope",
@@ -160,19 +227,17 @@
       "owner": "bounds",
       "expected": "ExactOffset",
       "passed": true,
-      "id": "047c45a0-30ce-4733-8051-e724eb446c9a",
+      "id": "c53543da-48c8-44cd-9b30-f8b1ca0cae55",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:26.508Z",
+        "date": "2026-12-22T19:48:33.254Z",
         "config": "tla/RequestEcho.cfg",
-        "modelDigest": "6497d5171b45be99a52fb23b07e382c1fc13e42c1b8e59b34fb8780a419cf377",
+        "modelDigest": "5175d72ac21e52ebc9957f20909dce4147eeb5258b689b68f12c4c982bbf6818",
         "states": 6,
-        "held": [
-          "ExactScope"
-        ],
+        "held": [],
         "broke": [
           {
             "rule": "ExactOffset",
@@ -191,19 +256,17 @@
       "owner": "catalogue",
       "expected": "PayloadBeforeCursor",
       "passed": true,
-      "id": "d7500708-80cd-4eab-a91c-3aab99569516",
+      "id": "51cfc316-03e3-4a1c-b29c-50d54350bff4",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:28.540Z",
+        "date": "2026-12-22T19:48:35.497Z",
         "config": "tla/CataloguePage.cfg",
-        "modelDigest": "cb27d52c8007ce3b6bf9495eda9d71348bd1ecb945a2c1ef92bbcd26278f6550",
-        "states": 8,
-        "held": [
-          "FinalPageOnly"
-        ],
+        "modelDigest": "dab40e1707db201dbf4c902dce81c809f59d86f35f6f467dde30f28ff45f12d0",
+        "states": 3,
+        "held": [],
         "broke": [
           {
             "rule": "PayloadBeforeCursor",
@@ -222,19 +285,17 @@
       "owner": "catalogue",
       "expected": "FinalPageOnly",
       "passed": true,
-      "id": "d4fd6a8e-fbcc-47c6-b71f-a8660a988388",
+      "id": "45143be0-e75e-4181-952f-eb793566a64b",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:29.901Z",
+        "date": "2026-12-22T19:48:36.697Z",
         "config": "tla/CataloguePage.cfg",
-        "modelDigest": "59fe68ef34d62e30cea73b533787e58e49f56f7fc9eeaa31d62b39f771a54908",
-        "states": 5,
-        "held": [
-          "PayloadBeforeCursor"
-        ],
+        "modelDigest": "07f45213855dc19e84482dc6be1f41de441ce795a497c66b755fe233c9595510",
+        "states": 3,
+        "held": [],
         "broke": [
           {
             "rule": "FinalPageOnly",
@@ -254,19 +315,17 @@
       "owner": "history",
       "expected": "CurrentGeneration",
       "passed": true,
-      "id": "83d0bb3c-ecdd-4070-8821-fa133d3cdf85",
+      "id": "7fef7149-1ed6-4e4a-b2ca-e05c51fc7895",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:31.971Z",
+        "date": "2026-12-22T19:48:38.985Z",
         "config": "tla/HistoryFence.cfg",
-        "modelDigest": "738f6453308769e90cfefc9a6640dfe8f774eac4ff32d23f4df2bea79fc8d924",
-        "states": 10,
-        "held": [
-          "NoDeletedInstall"
-        ],
+        "modelDigest": "c8a987d406828580648011a17c9bcc075fd3aad7047729609a4ce796bdad6d00",
+        "states": 6,
+        "held": [],
         "broke": [
           {
             "rule": "CurrentGeneration",
@@ -286,19 +345,17 @@
       "owner": "history",
       "expected": "NoDeletedInstall",
       "passed": true,
-      "id": "a2b0217d-254e-4d52-a024-23027ad80a74",
+      "id": "b25ef5a8-9766-422a-ab4c-47322e2aa704",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:33.342Z",
+        "date": "2026-12-22T19:48:40.223Z",
         "config": "tla/HistoryFence.cfg",
-        "modelDigest": "59d08478e816f4a1639bd3cf139571336593d31da463dbb3b61dca35d220dccc",
-        "states": 10,
-        "held": [
-          "CurrentGeneration"
-        ],
+        "modelDigest": "f1796be734a308b0c27eda769e7d46f74dc01ae3e7deb92fe16652ac11267211",
+        "states": 6,
+        "held": [],
         "broke": [
           {
             "rule": "NoDeletedInstall",
@@ -318,13 +375,13 @@
       "owner": "progress",
       "expected": "ExactReplacement",
       "passed": true,
-      "id": "d9f38624-0aef-4fd4-bef2-ba9df0bb1e50",
+      "id": "3253fe98-a11c-4060-98c9-cc3dd8cc474a",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:34.721Z",
+        "date": "2026-12-22T19:48:42.317Z",
         "config": "tla/CommitReceipt.cfg",
         "modelDigest": "1e372dd91ec5b66c97bcce97e3d4343cb2957a3d5ffb2f67eeb19781d33dc927",
         "states": 4,
@@ -343,23 +400,464 @@
       }
     },
     {
+      "name": "record-the-newest-change-instead-of-the-one-read",
+      "owner": "published-item",
+      "expected": "PublishedIsThere",
+      "passed": true,
+      "id": "ae83b76a-5179-438e-ba21-163d11bb7565",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:45.054Z",
+        "config": "tla/PublishedItem.cfg",
+        "modelDigest": "527502bacab6246846accb2edf2f44fee4a0af351397cfc02f49095ac03dc8b3",
+        "states": 148,
+        "held": [],
+        "broke": [
+          {
+            "rule": "PublishedIsThere",
+            "path": [
+              "Start with phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Copy: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Revise: phase is on, src is 2, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |- (shortened)",
+              "Next: phase is on, src is 2, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 1, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |- (shortened)",
+              "Save: phase is on, src is 2, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0 (shortened)",
+              "Next: phase is on, src is 2, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 0, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> (shortened)",
+              "Saved: phase is on, src is 2, there is maybe, at is 2, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 1 (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "send-before-noting-that-an-entry-may-be-there",
+      "owner": "published-item",
+      "expected": "NoneForgotten",
+      "passed": true,
+      "id": "66a7e03b-367c-4e6b-b4c6-9296a26aa8ec",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:46.235Z",
+        "config": "tla/PublishedItem.cfg",
+        "modelDigest": "3f630ce90dd2edfc419e641216815626245421f8a0c8d7a05b20101862a574f3",
+        "states": 56,
+        "held": [],
+        "broke": [
+          {
+            "rule": "NoneForgotten",
+            "path": [
+              "Start with phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Copy: phase is on, src is 1, there is no, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> 0, (shortened)",
+              "Next: phase is on, src is 1, there is no, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 1, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1 (shortened)",
+              "Save: phase is on, src is 1, there is no, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0, c (shortened)",
+              "Next: phase is on, src is 1, there is no, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 0, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "trust-the-shelf-while-a-removal-is-on-its-way",
+      "owner": "published-item",
+      "expected": "PublishedIsThere",
+      "passed": true,
+      "id": "72b497cb-e8a3-4599-bde0-757911a6594c",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:47.574Z",
+        "config": "tla/PublishedItem.cfg",
+        "modelDigest": "d86c6cf4aedb971681d9534c145493d90d2988d335795453fbf1bc38d85bc9cf",
+        "states": 1281,
+        "held": [],
+        "broke": [
+          {
+            "rule": "PublishedIsThere",
+            "path": [
+              "Start with phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Copy: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Toggle: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |- (shortened)",
+              "Next: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 1, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |- (shortened)",
+              "Save: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0 (shortened)",
+              "Next: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 0, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> (shortened)",
+              "Saved: phase is on, src is 1, there is maybe, at is 1, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 1 (shortened)",
+              "Remove: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"leaving\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev (shortened)",
+              "Toggle: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"leaving\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev (shortened)",
+              "Next: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"leaving\", c |-> 0, waits |-> FALSE, ans |-> <<\"done\", 2, 1>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att (shortened)",
+              "Fenced: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"removing\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 2, rev (shortened)",
+              "Crash: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 2, rev |-> (shortened)",
+              "Copy: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 2, rev |- (shortened)",
+              "Next: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 3, 1>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att (shortened)",
+              "Save: phase is on, src is 1, there is leaving, at is 1, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 3, rev |-> (shortened)",
+              "Next: phase is on, src is 1, there is leaving, at is 1, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 4, rev |-> (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "remove-without-a-new-attempt",
+      "owner": "published-item",
+      "expected": "NoneForgotten",
+      "passed": true,
+      "id": "d513678e-9fb4-474e-b57e-29c4caded7d4",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:48.917Z",
+        "config": "tla/PublishedItem.cfg",
+        "modelDigest": "4e59d26d0119ee1cb98fed51cc876e7c55d87d5c8b62f03ef0847201ff5c2a91",
+        "states": 498,
+        "held": [],
+        "broke": [
+          {
+            "rule": "NoneForgotten",
+            "path": [
+              "Start with phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Copy: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Toggle: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |- (shortened)",
+              "Next: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 1, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |- (shortened)",
+              "Save: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0 (shortened)",
+              "Crash: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0 (shortened)",
+              "Remove: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"removing\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev (shortened)",
+              "Next: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"removing\", c |-> 0, waits |-> FALSE, ans |-> <<\"done\", 0, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att (shortened)",
+              "Removed: phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0, (shortened)",
+              "Next: phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 1, co (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "a-removal-leaves-the-attempt-open",
+      "owner": "published-item",
+      "expected": "NoneForgotten",
+      "passed": true,
+      "id": "46b0a8d1-5b48-436d-b65f-387a311f4733",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:50.156Z",
+        "config": "tla/PublishedItem.cfg",
+        "modelDigest": "a62616d3cad10589eb5925c39d17b52c90d508d452182f67048b20849fc54f91",
+        "states": 1079,
+        "held": [],
+        "broke": [
+          {
+            "rule": "NoneForgotten",
+            "path": [
+              "Start with phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Copy: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |-> (shortened)",
+              "Toggle: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 0, rev |- (shortened)",
+              "Next: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"copying\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 1, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |- (shortened)",
+              "Save: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 0 (shortened)",
+              "Next: phase is on, src is 1, there is maybe, at is 0, job is [st |-> \"saving\", c |-> 1, waits |-> FALSE, ans |-> <<\"done\", 0, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> (shortened)",
+              "Saved: phase is on, src is 1, there is maybe, at is 1, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev |-> 1 (shortened)",
+              "Remove: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"leaving\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 1, rev (shortened)",
+              "Next: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"leaving\", c |-> 0, waits |-> FALSE, ans |-> <<\"done\", 2, 1>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att (shortened)",
+              "Fenced: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"removing\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 2, rev (shortened)",
+              "SealAgain: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"removing\", c |-> 0, waits |-> TRUE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 3, (shortened)",
+              "Next: phase is on, src is 1, there is leaving, at is 0, job is [st |-> \"removing\", c |-> 0, waits |-> FALSE, ans |-> <<\"done\", 0, 0>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att (shortened)",
+              "Removed: phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 3, rev |-> 1, (shortened)",
+              "Next: phase is on, src is 1, there is no, at is 0, job is [st |-> \"idle\", c |-> 0, waits |-> FALSE, ans |-> <<>>], shelf is [run |-> 1, open |-> TRUE, start |-> 0, att |-> 3, rev |-> 2, co (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "call-it-off-before-the-shelf-let-go",
+      "owner": "publishing-run",
+      "expected": "NothingAfterOff",
+      "passed": true,
+      "id": "dee2ebba-9649-4310-859d-ddf0f822a48c",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:53.254Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "6e03db0d9e25a6141213fa02ab7ce2f94cf49d20546d589666ced877c5687582",
+        "states": 259,
+        "held": [],
+        "broke": [
+          {
+            "rule": "NothingAfterOff",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Start: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Arrive: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1] (shortened)",
+              "Answered: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1],, yo (shortened)",
+              "Copy: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"save\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1],, yours (shortened)",
+              "SignOut: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1],, yo (shortened)",
+              "Arrive: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> TRUE, start |-> 1],, your (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "start-again-whenever-the-run-is-refused",
+      "owner": "publishing-run",
+      "expected": "StoppedElsewhereStays",
+      "passed": true,
+      "id": "6a00372a-dac2-42fd-b45a-7d0067580e1d",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:54.530Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "a05d27d89d252dee6ea53d2350c15bc87d17d425740a51a67b1be09c04d6e583",
+        "states": 964,
+        "held": [],
+        "broke": [
+          {
+            "rule": "StoppedElsewhereStays",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Start: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Arrive: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1] (shortened)",
+              "StopElsewhere: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, star (shortened)",
+              "Answered: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, y (shortened)",
+              "Copy: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"save\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, yours (shortened)",
+              "Arrive: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"save\", ans |-> \"refused\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, (shortened)",
+              "Answered: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> (shortened)",
+              "Start: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1] (shortened)",
+              "Arrive: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 2, open |-> TRUE, copy |-> FALSE, start |-> 2] (shortened)",
+              "Answered: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 2, open |-> TRUE, copy |-> FALSE, start |-> 2],, yo (shortened)",
+              "Copy: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"save\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 2, open |-> TRUE, copy |-> FALSE, start |-> 2],, yours (shortened)",
+              "Arrive: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"save\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 2, open |-> TRUE, copy |-> TRUE, start |-> 2],, yours (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "take-a-save-for-a-stopped-run",
+      "owner": "publishing-run",
+      "expected": "NothingAfterOff",
+      "passed": true,
+      "id": "c205c3e4-19f7-4a8a-ade4-acb5e946c2c7",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:55.764Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "e5341270ab7e74c9d611ddb8681443bd5813f3a6bf2baa62de162c954b77b2c2",
+        "states": 547,
+        "held": [],
+        "broke": [
+          {
+            "rule": "NothingAfterOff",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Start: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Arrive: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1] (shortened)",
+              "StopElsewhere: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, star (shortened)",
+              "Answered: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, y (shortened)",
+              "Copy: phase is [mine |-> \"on\", yours |-> \"off\"], job is [kind |-> \"save\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, yours (shortened)",
+              "SignOut: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1 (shortened)",
+              "Stop: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, your (shortened)",
+              "Arrive: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> TRUE, start |-> 1],, you (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "open-again-for-an-answered-start",
+      "owner": "publishing-run",
+      "expected": "SignedOutIsOwed",
+      "passed": true,
+      "id": "37418207-2d8b-45e8-bc21-c7144b92c943",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:56.966Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "f5e088fcbccc3a553e60259d604923f8c2f68a41ec54c125d20e4b769e5e9019",
+        "states": 1176,
+        "held": [],
+        "broke": [
+          {
+            "rule": "SignedOutIsOwed",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Start: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "SignOut: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0 (shortened)",
+              "Start: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Arrive: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1] (shortened)",
+              "Answered: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1 (shortened)",
+              "Stop: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"stop\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1],, (shortened)",
+              "Arrive: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"stop\", ans |-> \"done\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1] (shortened)",
+              "Answered: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> (shortened)",
+              "Stop: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, your (shortened)",
+              "SignedOut: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 1, open |-> FALSE, copy |-> FALSE, start |-> 1],, (shortened)",
+              "Arrive: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 2, open |-> TRUE, copy |-> FALSE, start |-> 1],, you (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "off-without-learning-an-unanswered-start",
+      "owner": "publishing-run",
+      "expected": "SignedOutIsOwed",
+      "passed": true,
+      "id": "1f6229ee-e53f-4aa1-8f1f-02bfee3dbdd0",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:58.194Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "12172ac1fabb1629b4121aca26778feb307bb3643cc6965fc2b803428015fe2b",
+        "states": 182,
+        "held": [],
+        "broke": [
+          {
+            "rule": "SignedOutIsOwed",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Start: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "SignOut: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0 (shortened)",
+              "Stop: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, your (shortened)",
+              "SignedOut: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "Arrive: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 1, open |-> TRUE, copy |-> FALSE, start |-> 1],, you (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "turn-on-during-a-sign-out",
+      "owner": "publishing-run",
+      "expected": "LeavingOnlyStops",
+      "passed": true,
+      "id": "c55273b8-e1ca-4686-a20c-bfcbdf2437ad",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:48:59.426Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "9cb569c7384de3a9ff84e8729f1e9c89ed788415a7bea1d43e1529870312cd00",
+        "states": 16,
+        "held": [],
+        "broke": [
+          {
+            "rule": "LeavingOnlyStops",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "SignOut: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, y (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "work-for-an-account-that-is-signed-out",
+      "owner": "publishing-run",
+      "expected": "OnlyTheSignedIn",
+      "passed": true,
+      "id": "0cc854f5-cc18-42b3-ad68-c4f2b4460bb0",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:00.710Z",
+        "config": "tla/PublishingRun.cfg",
+        "modelDigest": "f7bab0dd772ecd5fba194144b876789e49d3a10584f354620d9fe7a6f1279640",
+        "states": 66,
+        "held": [],
+        "broke": [
+          {
+            "rule": "OnlyTheSignedIn",
+            "path": [
+              "Start with phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is none, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, (shortened)",
+              "SignIn: phase is [mine |-> \"off\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0],, yo (shortened)",
+              "TurnOn: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is mine, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0] (shortened)",
+              "Switch: phase is [mine |-> \"starting\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is yours, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0 (shortened)",
+              "Notice: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"none\", ans |-> \"none\"], who is yours, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0 (shortened)",
+              "Start: phase is [mine |-> \"stopping\", yours |-> \"off\"], job is [kind |-> \"start\", ans |-> \"none\"], who is yours, shelf is [ mine |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0 (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
       "name": "checkpoint-without-records",
       "owner": "records",
       "expected": "AtomicProgress",
       "passed": true,
-      "id": "2d0b235f-3ab8-4c48-bfc7-cbce5d835432",
+      "id": "6f374274-ccd0-4c9c-91f2-34103f740d83",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:36.776Z",
+        "date": "2026-12-22T19:49:02.994Z",
         "config": "tla/RecordCommit.cfg",
-        "modelDigest": "5d3a142ca49ea5edbe7fb175d51c0b967e096cfd85764bc8cee8aee60153aa32",
-        "states": 5,
-        "held": [
-          "ExpectedPosition"
-        ],
+        "modelDigest": "57d84eeae885e1065f82120f750be1ac5c515724bd74c8edd7265a3a99b33d71",
+        "states": 2,
+        "held": [],
         "broke": [
           {
             "rule": "AtomicProgress",
@@ -378,19 +876,17 @@
       "owner": "records",
       "expected": "ExpectedPosition",
       "passed": true,
-      "id": "3751f3d3-82bf-44e2-86e5-5a36419ba6ce",
+      "id": "6afb7782-c536-4a8b-bff2-a0fabd5af68d",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:38.136Z",
+        "date": "2026-12-22T19:49:04.015Z",
         "config": "tla/RecordCommit.cfg",
-        "modelDigest": "7d1d6ff6ec4e88852b0d12d6239567adc958a169f340d7f60161c9dc08547c83",
-        "states": 7,
-        "held": [
-          "AtomicProgress"
-        ],
+        "modelDigest": "3c756b884fd3a66c2717e22f625668707b1e23b09a81727f9c87837d483801d7",
+        "states": 3,
+        "held": [],
         "broke": [
           {
             "rule": "ExpectedPosition",
@@ -406,24 +902,220 @@
       }
     },
     {
+      "name": "count-a-change-before-the-log-has-it",
+      "owner": "shared-log-carry",
+      "expected": "OutsideIsKept",
+      "passed": true,
+      "id": "d0e6affc-6680-4089-ba5f-64a5c5be7b8d",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:06.422Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "89b2ef92f3af94840fed04b33fe8851195bd66938f505ce0c1ab45cdc4fea588",
+        "states": 21,
+        "held": [],
+        "broke": [
+          {
+            "rule": "OutsideIsKept",
+            "path": [
+              "Start with room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, ids is 0, held is 0, unf (shortened)",
+              "Join: room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, unfit is (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRU (shortened)",
+              "Take: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {\"x\"}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, i (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "forget-that-the-room-holds-what-came-from-it",
+      "owner": "shared-log-carry",
+      "expected": "NoEcho",
+      "passed": true,
+      "id": "34586ed0-fe28-45a6-b43e-6bfb0952538b",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:07.520Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "1555ad692f7a3e7f30289a8de4072b856dad6fbdceda3e893d17185e214085d9",
+        "states": 43,
+        "held": [],
+        "broke": [
+          {
+            "rule": "NoEcho",
+            "path": [
+              "Start with room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, ids is 0, held is 0, unf (shortened)",
+              "Join: room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, unfit is (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRU (shortened)",
+              "Take: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {}, doc is {\"x\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, i (shortened)",
+              "Send: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {}, doc is {\"x\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 1, adds |-> {\"x\"}], lost is 0, linked is TRUE (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "go-on-from-the-old-place-in-a-new-generation",
+      "owner": "shared-log-carry",
+      "expected": "OutsideIsKept",
+      "passed": true,
+      "id": "dbb07b1a-9a56-4521-94ba-e8d5e19aa3d8",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:08.770Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "5687fe8ca9c00c45ba400b93a9e07032724bf8d7717e246d40ec9cfc6f6897fb",
+        "states": 678,
+        "held": [],
+        "broke": [
+          {
+            "rule": "OutsideIsKept",
+            "path": [
+              "Start with room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, ids is 0, held is 0, unf (shortened)",
+              "Join: room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, unfit is (shortened)",
+              "TypeHere: room is <<>>, mirror is {}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, un (shortened)",
+              "Send: room is <<>>, mirror is {}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 1, adds |-> {\"a\"}], lost is 0, linked is TRUE, ids is 1, held is 0, unf (shortened)",
+              "Arrive: room is <<[id |-> 1, adds |-> {\"a\"}]>>, mirror is {}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 1, adds |-> {\"a\"}], lost is 0, linked is TR (shortened)",
+              "Take: room is <<[id |-> 1, adds |-> {\"a\"}]>>, mirror is {\"a\"}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE (shortened)",
+              "TypeOutside: room is <<[id |-> 1, adds |-> {\"a\"}], [id |-> 0, adds |-> {\"bad\"}]>>, mirror is {\"a\"}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, ad (shortened)",
+              "Take: room is <<[id |-> 1, adds |-> {\"a\"}], [id |-> 0, adds |-> {\"bad\"}]>>, mirror is {\"a\"}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> (shortened)",
+              "Replace: room is <<[id |-> 0, adds |-> {\"a\"}]>>, mirror is {\"a\"}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {\"a\"}, through |-> 1], sent is [id |-> 0, adds |-> {}], lost is 0, linked i (shortened)",
+              "Join: room is <<[id |-> 0, adds |-> {\"a\"}]>>, mirror is {\"a\"}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {\"a\"}, through |-> 1], sent is [id |-> 0, adds |-> {}], lost is 0, linked is T (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"a\"}], [id |-> 0, adds |-> {\"x\"}]>>, mirror is {\"a\"}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {\"a\"}, through |-> 1], sent is [id |-> 0, a (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "a-copy-that-skips-a-change",
+      "owner": "shared-log-carry",
+      "expected": "CopyIsExact",
+      "passed": true,
+      "id": "23d9a430-35e1-4291-8c51-ccc5cc95e802",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:10.125Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "b868b8788608144cb7c53207e622176bd86342b86e100cae56658b2406dfe694",
+        "states": 47,
+        "held": [],
+        "broke": [
+          {
+            "rule": "CopyIsExact",
+            "path": [
+              "Start with room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, ids is 0, held is 0, unf (shortened)",
+              "Join: room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, unfit is (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"bad\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is T (shortened)",
+              "Take: room is <<[id |-> 0, adds |-> {\"bad\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, id (shortened)",
+              "Save: room is <<[id |-> 0, adds |-> {\"bad\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 1], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, id (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "save-the-log-as-the-room-copy",
+      "owner": "shared-log-carry",
+      "expected": "CopyIsExact",
+      "passed": true,
+      "id": "97f35dcd-1f6c-4d14-a7b6-88749db171c7",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:11.347Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "6c0a78aae6974fef06c04bfeeca55b11619bba38a43f6031bf25363257c3c911",
+        "states": 75,
+        "held": [],
+        "broke": [
+          {
+            "rule": "CopyIsExact",
+            "path": [
+              "Start with room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, ids is 0, held is 0, unf (shortened)",
+              "Join: room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, unfit is (shortened)",
+              "TypeHere: room is <<>>, mirror is {}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, un (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {}, doc is {\"a\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is (shortened)",
+              "Take: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {\"x\"}, doc is {\"a\", \"x\"}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is (shortened)",
+              "Save: room is <<[id |-> 0, adds |-> {\"x\"}]>>, mirror is {\"x\"}, doc is {\"a\", \"x\"}, dropped is {}, copy is [adds |-> {\"a\", \"x\"}, through |-> 1], sent is [id |-> 0, adds |-> {}], lost is 0, l (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
+      "name": "replace-without-reading-to-the-end",
+      "owner": "shared-log-carry",
+      "expected": "ReplacedKeepsAll",
+      "passed": true,
+      "id": "35d00751-8429-4b7c-8a61-a16841cb7a76",
+      "state": "broke",
+      "message": "A rule broke. This checks the design, not the code.",
+      "result": {
+        "sourceRevision": "876ea7de4b17ef75ecf0fe81fafd225ae7821069",
+        "checker": "tlc-1.7.4",
+        "date": "2026-12-22T19:49:12.488Z",
+        "config": "tla/SharedLogCarry.cfg",
+        "modelDigest": "365582d6c522bedcb107fbe79b78123e6e8d47510a5d0a4ffe85dc11b8d416e9",
+        "states": 96,
+        "held": [],
+        "broke": [
+          {
+            "rule": "ReplacedKeepsAll",
+            "path": [
+              "Start with room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, ids is 0, held is 0, unf (shortened)",
+              "Join: room is <<>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, ids is 0, held is 0, unfit is (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"bad\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is T (shortened)",
+              "Take: room is <<[id |-> 0, adds |-> {\"bad\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> {}], lost is 0, linked is TRUE, id (shortened)",
+              "TypeOutside: room is <<[id |-> 0, adds |-> {\"bad\"}], [id |-> 0, adds |-> {\"x\"}]>>, mirror is {}, doc is {}, dropped is {}, copy is [adds |-> {}, through |-> 0], sent is [id |-> 0, adds |-> (shortened)",
+              "Replace: room is <<[id |-> 0, adds |-> {}]>>, mirror is {}, doc is {}, dropped is {\"x\"}, copy is [adds |-> {}, through |-> 1], sent is [id |-> 0, adds |-> {}], lost is 0, linked is FALSE, (shortened)"
+            ],
+            "states": []
+          }
+        ],
+        "unchecked": []
+      }
+    },
+    {
       "name": "publish-partial-file",
       "owner": "transfer",
       "expected": "CompleteBeforeVisible",
       "passed": true,
-      "id": "58eee996-52d2-40e8-a2eb-ff7f621b05f6",
+      "id": "c01f6a91-bff9-4f66-969f-a26a230ebf04",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:40.232Z",
+        "date": "2026-12-22T19:49:14.551Z",
         "config": "tla/ArtifactPublish.cfg",
-        "modelDigest": "41b9c443824e54585d5c1c6647194e87c191f7a5bbefaf83fe2b80e2c1f877a8",
-        "states": 18,
-        "held": [
-          "HashBeforeVisible",
-          "ExactManifest"
-        ],
+        "modelDigest": "6086bd73fea26f4a2ac0570f50f5d913cf7296821334a7cb0a9cf362806934a7",
+        "states": 7,
+        "held": [],
         "broke": [
           {
             "rule": "CompleteBeforeVisible",
@@ -442,20 +1134,17 @@
       "owner": "transfer",
       "expected": "HashBeforeVisible",
       "passed": true,
-      "id": "88e4bd7d-8e71-4be7-8579-87c5bb8d0109",
+      "id": "70dd5b53-fbd6-4869-801a-ff2a024c37ec",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:41.578Z",
+        "date": "2026-12-22T19:49:15.770Z",
         "config": "tla/ArtifactPublish.cfg",
-        "modelDigest": "cf6b67af4d023f957ca8e29b74a8f0b4c866bdfeb8e46cf90d0ed91e56d747c7",
-        "states": 16,
-        "held": [
-          "CompleteBeforeVisible",
-          "ExactManifest"
-        ],
+        "modelDigest": "10417d9a003d261abe815d332d8532037ad471a3549f05c27a223846dfbc014c",
+        "states": 12,
+        "held": [],
         "broke": [
           {
             "rule": "HashBeforeVisible",
@@ -476,20 +1165,17 @@
       "owner": "transfer",
       "expected": "ExactManifest",
       "passed": true,
-      "id": "05c323df-2a42-4c6c-87a4-7e6621e3cb81",
+      "id": "a23bd6d1-e5bf-46e3-a036-fc85a3186be5",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
         "sourceRevision": "f2a05ef24fcff66df9d55e508539cec718e2d805",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T09:39:42.954Z",
+        "date": "2026-12-22T19:49:16.946Z",
         "config": "tla/ArtifactPublish.cfg",
-        "modelDigest": "4f3720024f9343a90746d65b2b0a1035e62a170529b5a030e0c82e277f83adfc",
-        "states": 15,
-        "held": [
-          "CompleteBeforeVisible",
-          "HashBeforeVisible"
-        ],
+        "modelDigest": "111c664e1115b18e8578ed0b4e2c8a97e7458493987693df29febb79d62ca8ca",
+        "states": 14,
+        "held": [],
         "broke": [
           {
             "rule": "ExactManifest",

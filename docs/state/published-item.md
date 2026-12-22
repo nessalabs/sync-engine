@@ -1,0 +1,42 @@
+---
+id: "published-item"
+title: "Publish one item"
+kind: "statechart"
+status: "proposed"
+summary: "A publisher writes down that an entry may be on the shelf before it sends anything, so an entry nobody remembers can't exist."
+parent: "sync"
+sources: ["docs/design/publishing-and-shared-logs.md"]
+sourceRevision: "876ea7de4b17ef75ecf0fe81fafd225ae7821069"
+diagramLinks: {}
+model:
+  spec: tla/PublishedItem.tla
+  config: tla/PublishedItem.cfg
+---
+
+# Keep one entry saying what its item says
+
+You change a report on your laptop. Its encrypted copy on the server should say the same a moment later, and disappear when you stop sharing it. The server can't read the copy, so the laptop has to know what is there.
+
+```mermaid
+stateDiagram-v2
+  [*] --> No
+  No --> Maybe: wanted, written down before sending
+  Maybe --> Says: the shelf saved it
+  Says --> Maybe: the item changed
+  Says --> Maybe: comparing finds it missing or too old
+  Maybe --> Leaving: not wanted
+  Says --> Leaving: not wanted
+  Leaving --> No: the shelf says it is gone
+  Leaving --> Maybe: wanted again
+```
+
+The publisher saves this state. The shelf owns the attempt that may write to an entry and the entry's revision.
+
+| If this happens | Then |
+| --- | --- |
+| The process stops after the shelf saved | The state is still Maybe. The next round reads the entry, sees it is right, and writes that down |
+| The item changes while it is sent | The change that was read is written down, not the newest. The item is sent again |
+| A save arrives after a removal | The removal ended its attempt, so the shelf refuses it |
+| The item is wanted again while a removal is on its way | The entry the shelf still shows is not trusted. A new attempt sends it |
+
+**Not covered here:** what the entry holds, keys, and a shelf that was restored from a backup. See the [design](../design/publishing-and-shared-logs.md#publishing).
