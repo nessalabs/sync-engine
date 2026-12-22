@@ -53,7 +53,11 @@ impl World {
     /// Whether nothing is left to do for an item.
     pub async fn is_done(&self, item: &str) -> bool {
         let owner = PERSON.to_owned();
-        let change = self.source.change_of(&owner, &id(item)).await.unwrap();
+        let change = self
+            .source
+            .change_of(&id(ME), &owner, &id(item))
+            .await
+            .unwrap();
         let kept = self.item(item).await;
         kept.next(change) == ItemStep::Rest && kept.fact.trouble.is_none()
     }

@@ -74,7 +74,9 @@ impl<H: Host> Publisher<H> {
         if !item.held.as_ref().is_some_and(is_held) {
             return Ok(false);
         }
-        let Some(change) = self.ports.source.change_of(owner, &place.item).await? else {
+        let source = &self.ports.source;
+        let change = source.change_of(&place.account, owner, &place.item).await?;
+        let Some(change) = change else {
             return Ok(false);
         };
         let sent = self.send_unknown(at, item, key).await;
