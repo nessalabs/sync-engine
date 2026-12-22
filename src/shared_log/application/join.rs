@@ -130,6 +130,7 @@ impl<H: Host> LogSession<H> {
         let caller = one.caller.clone();
         if !self.may(&caller, Ask::Write).await? {
             self.ask_connection(connection).await;
+            self.ready()?;
             return Err(Refusal::ReadOnly);
         }
         Ok(())

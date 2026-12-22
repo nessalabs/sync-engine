@@ -6,6 +6,7 @@ with_each_merge!(
     asking_again_ends_only_who_is_affected,
     access_that_cannot_be_told_changes_nothing,
     a_log_that_access_says_is_gone_ends_for_everybody,
+    a_log_that_goes_while_access_is_asked_again_is_gone,
 );
 
 mod cases {
@@ -81,7 +82,7 @@ mod cases {
             let callers: Vec<_> = session.members().map(|one| *one.caller).collect();
             assert_eq!(callers, ["ana", "ben"]);
             let change = ana.writes("!");
-            world.ports.access.all_gone();
+            world.ports.access.all_gone_after(0);
             let calls = world.ports.access.faults.calls();
             let refused = match how {
                 0 => ana.sends(&mut session, &change).await.err(),
@@ -103,6 +104,19 @@ mod cases {
             for one in [&mut ana, &mut ben] {
                 assert_eq!(one.catch_up().await, Some(Ended::Removed), "{how}");
             }
+        }
+    }
+
+    pub async fn a_log_that_goes_while_access_is_asked_again_is_gone(merge: impl TestMerge) {
+        for more in 1..3 {
+            let (world, mut session) = World::with(merge.clone(), "one").await;
+            let mut ana = world.join(&mut session, "ana").await;
+            let change = ana.writes("!");
+            world.ports.access.allow("ana", Some(Ask::Read));
+            world.ports.access.all_gone_after(more);
+            let refused = ana.sends(&mut session, &change).await;
+            assert_eq!(refused, Err(Refusal::Removed), "{more}");
+            assert_eq!(ana.catch_up().await, Some(Ended::Removed), "{more}");
         }
     }
 

@@ -7,7 +7,6 @@ use nessa_sync::shared_log::domain::{Ended, Id, Limits, TextEdit, WriterId};
 use nessa_sync::shared_log::infrastructure::{MemoryStore, Noted, PlainDoc, YrsDoc, YrsMerge};
 use std::collections::HashMap;
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const BODY: &str = "body";
@@ -73,12 +72,13 @@ impl<M: TestMerge> Host for Toy<M> {
 pub struct Doors {
     pub faults: Broken,
     allowed: Mutex<HashMap<&'static str, Option<Ask>>>,
-    is_gone: AtomicBool,
+    gone_after: Mutex<Option<usize>>,
 }
 
 impl Doors {
-    pub fn all_gone(&self) {
-        self.is_gone.store(true, Ordering::Relaxed);
+    /// The log is gone once this many more were asked.
+    pub fn all_gone_after(&self, more: usize) {
+        *self.gone_after.lock().unwrap() = Some(self.faults.calls() + more);
     }
 
     pub fn allow(&self, person: &'static str, most: Option<Ask>) {
@@ -93,7 +93,9 @@ impl<M: TestMerge> Access<Toy<M>> for Doors {
             Some(Ask::Write) => true,
             most => most == Some(ask),
         };
-        let answer = match (self.is_gone.load(Ordering::Relaxed), may) {
+        let gone_after = *self.gone_after.lock().unwrap();
+        let is_gone = gone_after.is_some_and(|after| self.faults.calls() >= after);
+        let answer = match (is_gone, may) {
             (true, _) => Answer::Removed,
             (false, true) => Answer::Yes,
             (false, false) => Answer::No,
