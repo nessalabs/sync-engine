@@ -22,6 +22,9 @@ diagramLinks: {}
 | Authorized catalogue coordination and return correlation | catalogue/application.rs | CataloguePage and CommitReceipt; replication tests/labs6–7 |
 | Artifact identity, manifest and availability | artifacts/mod.rs | [Artifacts](artifacts.md); artifact_contract example/tests |
 | Chunk validation, staging/publication coordination | artifacts/transfer.rs | [Transfer](transfer.md); ArtifactPublish and artifact_transfer tests |
+| Publishing decisions, publisher and its ports | publishing/domain, publishing/application | [One item](published-item.md), [turning on and off](publishing-run.md); tests that break every call |
+| Memory publisher store and the check for a host's own | publishing/infrastructure | check_store |
+| Stand-in faults and the time | broken.rs, clock.rs | Every publishing test |
 | Memory source/receivers | infrastructure/memory.rs | Default no-database lab1 and contract tests |
 | SQLite identity/schema, source and receiver | infrastructure/sqlite/* | [Adapters](adapters.md); reopen/rollback/competing-handle tests/lab2 |
 | Framed loopback clients and generic read server | infrastructure/loopback.rs, loopback/record_server.rs | [Network](network.md); record server and wire tests/labs3,7 |

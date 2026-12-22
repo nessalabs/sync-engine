@@ -21,5 +21,11 @@
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "publishing")]
+pub mod broken;
+#[cfg(feature = "publishing")]
+pub mod clock;
+#[cfg(feature = "publishing")]
+pub mod publishing;
 /// Record replication feature and its domain, application, and memory adapter.
 pub mod replication;

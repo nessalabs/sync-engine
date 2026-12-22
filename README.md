@@ -24,6 +24,7 @@ availability claim yet.
 | Long transcript history | Bounded recent tail, separate live and older-history positions, coalesced older reads, reset generations and deletion fences | `python3 scripts/verify-slice-5.py` |
 | Changing catalogues | Current entries with per-entry revisions, retained deletion markers and finite resumable passes | `python3 scripts/verify-slice-6.py` |
 | Networked catalogues | Bounded loopback head, manifest and payload reads; two persisted receivers, interruption/restart and wire accounting | `python3 scripts/verify-slice-7.py` |
+| Publishing to a remote shelf | One entry for each item, kept right through lost and late answers, restarts, sign-outs and a second device; the host seals what the shelf can't read. A memory store and a check for a host's own | `python3 scripts/verify-publishing.py` |
 | Artifact bytes | On-demand 64 KiB chunks, durable staging, complete SHA-256 verification before publication, version/deletion fences and scope revocation | `python3 scripts/verify-artifact-transfer.py` |
 
 Each command runs from the repository root and exits nonzero on failure. CI runs
