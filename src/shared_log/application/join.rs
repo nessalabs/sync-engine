@@ -45,6 +45,8 @@ pub struct Member<'a, Caller, Person> {
     pub person: &'a Person,
     /// Whether it may change the document.
     pub can_write: bool,
+    /// Whether the others see that it is here, as it said when it [joined](Joiner).
+    pub is_shown: bool,
 }
 
 impl<H: Host> LogSession<H> {
@@ -113,6 +115,7 @@ impl<H: Host> LogSession<H> {
             caller: &one.caller,
             person: &one.person,
             can_write: one.can_write,
+            is_shown: one.is_shown,
         })
     }
 

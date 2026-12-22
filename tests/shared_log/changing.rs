@@ -150,6 +150,8 @@ mod cases {
             ..crate::world::joiner("cam")
         };
         let hidden = session.join(hidden, None).await.unwrap().writer;
+        let shown: Vec<_> = session.members().map(|one| one.is_shown).collect();
+        assert_eq!(shown, [true, false]);
         session.show_self(hidden, Some(vec![1])).unwrap();
         session.disconnect(hidden, Ended::Left);
         assert_eq!(ana.event().await, None);
