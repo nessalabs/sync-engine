@@ -13,7 +13,8 @@ pub(super) const PAGE: usize = 200;
 pub struct Side<Held> {
     /// Its change number, or nothing when it isn't wanted.
     pub change: Option<u64>,
-    /// What is known of its entry, [`Item::unknown`] when nothing is.
+    /// What is known of its entry, [`Item::unknown`] when nothing is, which has
+    /// no version to write over.
     pub item: Item<Held>,
 }
 

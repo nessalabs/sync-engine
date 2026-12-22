@@ -87,6 +87,14 @@ impl<H: Host> Check<'_, H> {
         self.store.write_item(&id(account), run, change).await
     }
 
+    /// Writes an item that isn't there yet, under run 1.
+    async fn add(&self, account: &str, to: Item<H::Held>) -> u64 {
+        let before = self.item(account, to.id.as_str()).await;
+        assert!(before.is_empty(), "it isn't there yet");
+        let version = self.write(account, 1, before.version, to).await;
+        version.expect("an item")
+    }
+
     fn maybe(&self, item: &str) -> Item<H::Held> {
         Item {
             held: Some(self.samples.held.clone()),
@@ -222,7 +230,8 @@ impl<H: Host> Check<'_, H> {
                 again: true,
             },
         ];
-        let mut before = 0;
+        let first = self.item("two", "a").await.version;
+        let mut before = first;
         for fact in facts {
             let to = Item {
                 fact,
@@ -256,6 +265,11 @@ impl<H: Host> Check<'_, H> {
             self.write("two", 7, before, self.maybe("a")).await,
             Err(StoreProblem::Moved),
         );
+        same(
+            "a late write made before it was ever known",
+            self.write("two", 7, first, self.maybe("a")).await,
+            Err(StoreProblem::Moved),
+        );
         let now = self.item("two", "a").await.version;
         let back = self.write("two", 7, now, self.maybe("a")).await;
         assert!(
@@ -269,8 +283,7 @@ impl<H: Host> Check<'_, H> {
         self.turn_on("three-more", 1).await;
         for name in ["b", "a-b", "B", "é", "a", "a b"] {
             for account in ["three", "three-more"] {
-                let written = self.write(account, 1, 0, self.maybe(name)).await;
-                written.expect("an item");
+                self.add(account, self.maybe(name)).await;
             }
         }
         let mut sorted: Vec<Id> = ["b", "a-b", "B", "é", "a", "a b"].map(id).to_vec();
@@ -302,10 +315,8 @@ impl<H: Host> Check<'_, H> {
             held: None,
             ..with_held.clone()
         };
-        let version = self.write("four", 1, 0, with_held.clone()).await;
-        let version = version.expect("an item");
-        let other = self.write("five", 1, 0, with_held.clone()).await;
-        let other = other.expect("an item");
+        let version = self.add("four", with_held.clone()).await;
+        let other = self.add("five", with_held.clone()).await;
         let on = self.standing("four").await;
         self.stand(on.version, on.clone(), Facts::Keep, None)
             .await
@@ -323,18 +334,11 @@ impl<H: Host> Check<'_, H> {
             self.write("four", 1, version, with_held.clone()).await,
             Err(StoreProblem::Moved),
         );
-        let written = self
-            .write(
-                "four",
-                1,
-                0,
-                Item {
-                    id: id("b"),
-                    ..with_nothing
-                },
-            )
-            .await;
-        written.expect("another item");
+        let another = Item {
+            id: id("b"),
+            ..with_nothing
+        };
+        self.add("four", another).await;
         self.turn_off("four").await;
         let after = self.item("four", "a").await;
         same("nothing is there", after.fact, Fact::default());

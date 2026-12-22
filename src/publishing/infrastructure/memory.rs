@@ -30,6 +30,9 @@ struct Kept<H: Host> {
     standings: BTreeMap<Id, Standing<H::Owner>>,
     items: BTreeMap<(Id, Id), Item<H::Held>>,
     versions: BTreeMap<Id, u64>,
+    /// The version an account last forgot items at. It is the version of every item
+    /// that isn't there, so a late write from before that never fits.
+    forgotten: BTreeMap<Id, u64>,
     requests: BTreeMap<Id, Asked<H::By>>,
     seen: BTreeMap<(Id, Id, Id), u64>,
     events: Vec<Event<H::By>>,
@@ -40,6 +43,11 @@ impl<H: Host> Kept<H> {
         let version = self.versions.entry(account.clone()).or_default();
         *version += 1;
         *version
+    }
+
+    fn item_version(&self, at: &(Id, Id)) -> u64 {
+        let gone = || self.forgotten.get(&at.0).copied().unwrap_or(0);
+        self.items.get(at).map_or_else(gone, |one| one.version)
     }
 
     fn was_asked(&self, asked: &Asked<H::By>) -> Result<bool, StoreProblem> {
@@ -109,6 +117,8 @@ impl<H: Host> Kept<H> {
             }
         }
         self.items.retain(|_, item| !item.is_empty());
+        let version = self.new_version(account);
+        self.forgotten.insert(account.clone(), version);
     }
 
     fn write_item(
@@ -122,8 +132,7 @@ impl<H: Host> Kept<H> {
             .get(account)
             .is_some_and(|one| one.phase == Phase::On && one.run() == Some(run));
         let at = (account.clone(), change.to.id.clone());
-        let saved = self.items.get(&at).map_or(0, |one| one.version);
-        if !is_on || saved != change.before {
+        if !is_on || self.item_version(&at) != change.before {
             return Err(StoreProblem::Moved);
         }
         let version = self.new_version(account);
@@ -143,6 +152,7 @@ impl<H: Host> Kept<H> {
         };
         if item.is_empty() {
             self.items.remove(&at);
+            self.forgotten.insert(at.0, version);
         } else {
             self.items.insert(at, item);
         }
@@ -172,6 +182,7 @@ impl<H: Host> Default for MemoryStore<H> {
                 standings: BTreeMap::new(),
                 items: BTreeMap::new(),
                 versions: BTreeMap::new(),
+                forgotten: BTreeMap::new(),
                 requests: BTreeMap::new(),
                 seen: BTreeMap::new(),
                 events: Vec::new(),
@@ -231,8 +242,11 @@ impl<H: Host> PublisherStore<H> for MemoryStore<H> {
     async fn item(&self, account: &Id, item: &Id) -> Result<Item<H::Held>, StoreProblem> {
         let at = (account.clone(), item.clone());
         self.call(move |kept| {
-            let item = kept.items.get(&at).cloned();
-            Ok(item.unwrap_or_else(|| Item::unknown(at.1)))
+            let gone = Item {
+                version: kept.item_version(&at),
+                ..Item::unknown(at.1.clone())
+            };
+            Ok(kept.items.get(&at).cloned().unwrap_or(gone))
         })
         .await
     }

@@ -512,7 +512,10 @@ pub trait PublisherStore<H: Host>: Send + Sync {
         asked: &Asked<H::By>,
     ) -> impl Future<Output = Result<bool, StoreProblem>> + Send;
 
-    /// An item, or [`Item::unknown`].
+    /// An item, or [`Item::unknown`] with the version it had when it was last
+    /// forgotten. A store that keeps nothing of forgotten items can answer the last
+    /// version at which the account forgot any, 0 for never: a write that is late from
+    /// before then may not fit.
     fn item(
         &self,
         account: &Id,
@@ -529,9 +532,9 @@ pub trait PublisherStore<H: Host>: Send + Sync {
     ) -> impl Future<Output = Result<Vec<Item<H::Held>>, StoreProblem>> + Send;
 
     /// Saves an item with its record and answers the version it got. Refused with
-    /// [`StoreProblem::Moved`] unless `before` is the saved version, 0 for none,
-    /// and the account's publishing is on under `run`. Versions come from one
-    /// counter for the account that never starts over. An item that
+    /// [`StoreProblem::Moved`] unless `before` is the version that [`item`](Self::item)
+    /// answers now and the account's publishing is on under `run`. Versions come
+    /// from one counter for the account that never starts over. An item that
     /// [is empty](Item::is_empty) needn't be kept.
     #[allow(clippy::type_complexity)]
     fn write_item(

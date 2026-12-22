@@ -4,7 +4,7 @@ use nessa_sync::broken::Fault;
 use nessa_sync::publishing::application::{
     Cause, Changed, PackingProblem, PublisherStore, Shelf, Turn, WhoIsIn, Why,
 };
-use nessa_sync::publishing::domain::{Item, Phase, There, Trouble};
+use nessa_sync::publishing::domain::{Phase, There, Trouble};
 use std::time::Duration;
 
 const RUN: u64 = 1;
@@ -35,7 +35,7 @@ async fn follows_each_change_and_removes_what_is_not_wanted() {
     settle(&publisher).await;
     assert_eq!(world.says("a"), Some(2));
     assert_eq!((world.shelf.held(), world.packing.keys_held()), (1, 1));
-    assert_eq!(world.item("b").await, Item::unknown(id("b")));
+    assert!(world.item("b").await.is_empty());
     let causes = world.causes();
     for gone in ["b", "c"] {
         assert!(causes.contains(&(gone.into(), Cause::NotWanted)));

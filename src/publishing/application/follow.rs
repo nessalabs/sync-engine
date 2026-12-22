@@ -277,11 +277,8 @@ impl<H: Host> Publisher<H> {
                 there: There::Maybe,
                 ..Fact::default()
             };
-            let item = Item {
-                fact,
-                ..Item::unknown(id)
-            };
-            self.write(at, item, None).await?;
+            let item = store.item(account, &id).await?;
+            self.write(at, Item { fact, ..item }, None).await?;
         }
         Ok(())
     }

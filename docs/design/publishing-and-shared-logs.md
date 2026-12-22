@@ -145,7 +145,7 @@ They are built, and [ports.rs](../../src/publishing/application/ports.rs) owns t
 **What the store must do.** `check_store` runs a host's own store through each of these:
 
 - A `Changed` is one transaction: the new state, the record, and the id of the request that asked for it. If one can't be saved, none is.
-- It is refused unless `before` is the version saved now. This also stops a write whose answer was given up on, when it lands after a later one. Versions of items come from one counter for each account that never starts over, also when an item's row is gone. Otherwise a late write could fit again.
+- It is refused unless `before` is the version saved now. This also stops a write whose answer was given up on, when it lands after a later one. Versions of items come from one counter for each account that never starts over, also when an item's row is gone. An item that is gone keeps a version too, or a late first write could bring it back. One number for each account is enough for that: the version at which it last forgot an item, which every item without a row then has.
 - An item is written only while the standing is on, for that run.
 - `ForgetEntries` and `ForgetWhatTheySay` happen in the same transaction as the standing. `ForgetEntries` says that nothing is on the shelf any more. It keeps `Held`.
 - Each beginning of a send or removal writes the item, also when it says the same as before, so that an older write can't fit any more.
