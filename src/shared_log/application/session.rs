@@ -4,8 +4,8 @@ use super::append::Reader;
 use super::connection::{Connection, Event};
 use super::document::{Document, NoRoom};
 use super::ports::{
-    Access, Ask, Claimed, Copy, Entry, Host, LogStore, Merge, MergeProblem, Merged, Ports, Receipt,
-    StoreProblem,
+    Access, Answer, Ask, Claimed, Copy, Entry, Host, LogStore, Merge, MergeProblem, Merged, Ports,
+    Receipt, StoreProblem,
 };
 use crate::shared_log::domain::{
     Ended, Growth, Id, Limits, NotReady, PieceProblem, Progress, SessionNumber, WriterId,
@@ -304,9 +304,16 @@ impl<H: Host> LogSession<H> {
         })
     }
 
-    pub(super) async fn may(&self, caller: &H::Caller, ask: Ask) -> Result<bool, Refusal> {
-        let answer = self.ports.access.may(&self.log, caller, ask).await;
-        answer.ok_or(Refusal::Unavailable)
+    pub(super) async fn may(&mut self, caller: &H::Caller, ask: Ask) -> Result<bool, Refusal> {
+        match self.ports.access.may(&self.log, caller, ask).await {
+            Answer::Yes => Ok(true),
+            Answer::No => Ok(false),
+            Answer::Removed => {
+                self.end(Ended::Removed);
+                Err(Refusal::Removed)
+            }
+            Answer::Unknown => Err(Refusal::Unavailable),
+        }
     }
 
     pub(super) fn fail(&mut self, problem: StoreProblem) -> Refusal {

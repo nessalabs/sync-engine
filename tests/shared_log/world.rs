@@ -1,7 +1,7 @@
 use nessa_sync::broken::Broken;
 use nessa_sync::shared_log::application::{
-    Access, Ask, Asked, At, Event, Events, Host, Joined, Joiner, LogSession, LogStore, Merge,
-    Merged, OpenProblem, Permission, Ports, Refusal, Written,
+    Access, Answer, Ask, Asked, At, Event, Events, Host, Joined, Joiner, LogSession, LogStore,
+    Merge, Merged, OpenProblem, Permission, Ports, Refusal, Written,
 };
 use nessa_sync::shared_log::domain::{Ended, Id, Limits, TextEdit, WriterId};
 use nessa_sync::shared_log::infrastructure::{MemoryStore, Noted, PlainDoc, YrsDoc, YrsMerge};
@@ -72,22 +72,36 @@ impl<M: TestMerge> Host for Toy<M> {
 pub struct Doors {
     pub faults: Broken,
     allowed: Mutex<HashMap<&'static str, Option<Ask>>>,
+    gone_after: Mutex<Option<usize>>,
 }
 
 impl Doors {
+    /// The log is gone once this many more were asked.
+    pub fn all_gone_after(&self, more: usize) {
+        *self.gone_after.lock().unwrap() = Some(self.faults.calls() + more);
+    }
+
     pub fn allow(&self, person: &'static str, most: Option<Ask>) {
         self.allowed.lock().unwrap().insert(person, most);
     }
 }
 
 impl<M: TestMerge> Access<Toy<M>> for Doors {
-    async fn may(&self, _: &Id, caller: &&'static str, ask: Ask) -> Option<bool> {
+    async fn may(&self, _: &Id, caller: &&'static str, ask: Ask) -> Answer {
         let allowed = self.allowed.lock().unwrap().get(caller).copied();
         let may = match allowed.unwrap_or(Some(Ask::Write)) {
             Some(Ask::Write) => true,
             most => most == Some(ask),
         };
-        self.faults.call((), (), move || Ok(may)).await.ok()
+        let gone_after = *self.gone_after.lock().unwrap();
+        let is_gone = gone_after.is_some_and(|after| self.faults.calls() >= after);
+        let answer = match (is_gone, may) {
+            (true, _) => Answer::Removed,
+            (false, true) => Answer::Yes,
+            (false, false) => Answer::No,
+        };
+        let answered = self.faults.call((), (), move || Ok(answer)).await;
+        answered.unwrap_or(Answer::Unknown)
     }
 }
 

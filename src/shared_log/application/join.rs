@@ -36,9 +36,11 @@ pub struct Joined<Author> {
 
 /// One connection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Member<'a, Person> {
+pub struct Member<'a, Caller, Person> {
     /// Its number.
     pub writer: WriterId,
+    /// Whose access is asked for.
+    pub caller: &'a Caller,
     /// Whose it is.
     pub person: &'a Person,
     /// Whether it may change the document.
@@ -105,9 +107,10 @@ impl<H: Host> LogSession<H> {
     }
 
     /// Everybody who is connected.
-    pub fn members(&self) -> impl Iterator<Item = Member<'_, H::Person>> {
+    pub fn members(&self) -> impl Iterator<Item = Member<'_, H::Caller, H::Person>> {
         self.connections.values().map(|one| Member {
             writer: one.writer,
+            caller: &one.caller,
             person: &one.person,
             can_write: one.can_write,
         })
@@ -127,6 +130,7 @@ impl<H: Host> LogSession<H> {
         let caller = one.caller.clone();
         if !self.may(&caller, Ask::Write).await? {
             self.ask_connection(connection).await;
+            self.ready()?;
             return Err(Refusal::ReadOnly);
         }
         Ok(())
@@ -251,7 +255,7 @@ impl<H: Host> LogSession<H> {
     }
 
     /// Asks access again for these people. A connection ends when its person may not
-    /// see the document any more. It has to join again when it may now do more or less,
+    /// see the document any more. All of them end when the log is gone. It has to join again when it may now do more or less,
     /// or when it can't be told.
     pub async fn ask_again(&mut self, who: impl Fn(&H::Person) -> bool) {
         let asked = self.members().filter(|one| who(one.person));
@@ -267,6 +271,9 @@ impl<H: Host> LogSession<H> {
         };
         let (caller, could_write) = (one.caller.clone(), one.can_write);
         let reads = self.may(&caller, Ask::Read).await;
+        if reads == Err(Refusal::Removed) {
+            return;
+        }
         let writes = self.may(&caller, Ask::Write).await;
         match (reads, writes) {
             (Ok(false), _) => self.disconnect(connection, Ended::AccessEnded),

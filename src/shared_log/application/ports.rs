@@ -198,15 +198,23 @@ pub enum Ask {
     Write,
 }
 
+/// What access says.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Answer {
+    /// They may.
+    Yes,
+    /// They may not.
+    No,
+    /// Nobody may any more: the log is gone for good. The session ends for everybody.
+    Removed,
+    /// It can't be told now.
+    Unknown,
+}
+
 /// Decides who may do what. The engine asks each time and keeps no answer.
 pub trait Access<H: Host>: Send + Sync + 'static {
-    /// `None` when it can't be told now.
-    fn may(
-        &self,
-        log: &Id,
-        caller: &H::Caller,
-        ask: Ask,
-    ) -> impl Future<Output = Option<bool>> + Send;
+    /// Whether this caller may do it now.
+    fn may(&self, log: &Id, caller: &H::Caller, ask: Ask) -> impl Future<Output = Answer> + Send;
 }
 
 /// Why a merge didn't take something. The document is as it was, except when it is
