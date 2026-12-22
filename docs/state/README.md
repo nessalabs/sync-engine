@@ -38,7 +38,7 @@ flowchart TD
 | Recover a lost reply or reset | [Recovery decisions](recovery.md) |
 | Compose storage, networking and UI | [Adapters](adapters.md), [network](network.md), [host examples](host.md) |
 | Publish to a remote shelf | [One item](published-item.md), [turning on and off](publishing-run.md) |
-| Share a log between writers | [The log](shared-log.md), [carrying it to a room](shared-log-carry.md) (proposed) |
+| Share a log between writers | [The log](shared-log.md), [carrying it to a room](shared-log-carry.md) |
 | Bound allocations and find owners | [Bounds](bounds.md), [feature inventory](inventory.md) |
 | Evaluate current evidence | [Verification](verification.md) |
 

@@ -155,6 +155,13 @@ impl Merged for PlainDoc {
         }))
     }
 
+    fn missing_in(&self, other: &Self) -> Result<Option<Vec<u8>>, MergeProblem> {
+        let mut change = decode(&self.lacking(Some(&other.state()))?)?;
+        change.deleted.retain(|id| !other.deleted.contains(id));
+        let is_same = change.letters.is_empty() && change.deleted.is_empty();
+        Ok((!is_same).then(|| encode(&change)))
+    }
+
     fn inspect(&self, bytes: &[u8]) -> Result<Inspected, MergeProblem> {
         let change = decode(bytes)?;
         self.check(&change)?;

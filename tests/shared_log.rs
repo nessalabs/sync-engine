@@ -6,6 +6,8 @@ mod access;
 mod appending;
 #[path = "shared_log/breaking.rs"]
 mod breaking;
+#[path = "shared_log/carrying.rs"]
+mod carrying;
 #[path = "shared_log/changing.rs"]
 mod changing;
 #[path = "shared_log/limits.rs"]
@@ -16,5 +18,7 @@ mod merges;
 mod opening;
 #[path = "shared_log/outside.rs"]
 mod outside;
+#[path = "shared_log/room.rs"]
+mod room;
 #[path = "shared_log/world.rs"]
 mod world;

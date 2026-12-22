@@ -33,6 +33,8 @@ WIDER = [
     ("publishing-run", {"TurnsOff": 1, "Failures": 1}, []),
     ("shared-log-carry", {"MaxLost": 2, "MaxGen": 3}, []),
     ("shared-log-carry", {"OutsideSaves": "TRUE"}, []),
+    ("shared-log-carry", {"SlowSwap": "TRUE", "TooLarge": "TRUE"}, []),
+    ("shared-log-carry", {"SlowSwap": "TRUE", "Unsaved": "TRUE", "MaxLost": 2, "MaxGen": 3}, []),
 ]
 
 
