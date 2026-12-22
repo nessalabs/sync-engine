@@ -6,7 +6,7 @@ status: "implemented"
 summary: "Each turning on is a run named by the shelf. A run that wasn't stopped before a sign-out stays owed, and only its own account can stop it."
 parent: "sync"
 sources: ["src/publishing/domain/standing.rs", "src/publishing/application/runs.rs", "src/publishing/application/leave.rs", "src/publishing/application/ask.rs", "docs/design/publishing-and-shared-logs.md"]
-sourceRevision: "f6a2c50761dc22ec62e9d8f9af7cb24ddb282236"
+sourceRevision: "4d590a5ff231eef59a5f10aa56e42f3c8a5ab95f"
 diagramLinks: {}
 model:
   spec: tla/PublishingRun.tla
