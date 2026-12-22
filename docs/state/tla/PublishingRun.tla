@@ -6,12 +6,12 @@
 \* PublishedItem.tla follows an item through it.
 EXTENDS Naturals
 
-CONSTANTS Accounts, SignIns, TurnsOn, TurnsOff, Failures, Stops
+CONSTANTS Accounts, SignIns, TurnsOn, TurnsOff, Failures, Stops, Unwritten
 
 None == "none"
 
-VARIABLES who, leaving, phase, run, ask, job, shelf, net, other, left
-vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left>>
+VARIABLES who, leaving, phase, run, ask, job, shelf, net, other, left, owed
+vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left, owed>>
 
 \* who: the account signed in, on disk with phase (off, starting, on,
 \* stopping), run and ask of each account. ask: the request id of its newest
@@ -24,6 +24,8 @@ vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left>>
 \* net: requests on their way; the publisher waits for a live one.
 \* other: another device stopped this run and nobody turned them on again.
 \* left: how often each thing may still happen.
+\* owed: accounts that left while the store could not be written. Memory only: a
+\* restart before it is written forgets it, which this model leaves out.
 
 Idle == [kind |-> "none", ans |-> None]
 
@@ -33,9 +35,9 @@ Init ==
   /\ ask = [a \in Accounts |-> [id |-> 0, known |-> TRUE, old |-> FALSE]]
   /\ job = Idle
   /\ shelf = [a \in Accounts |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0]]
-  /\ net = {} /\ other = [a \in Accounts |-> FALSE]
+  /\ net = {} /\ other = [a \in Accounts |-> FALSE] /\ owed = {}
   /\ left = [signIn |-> SignIns, on |-> TurnsOn, off |-> TurnsOff,
-              fail |-> Failures, stop |-> Stops]
+              fail |-> Failures, stop |-> Stops, write |-> Unwritten]
 
 Spend(what) == left[what] > 0 /\ left' = [left EXCEPT ![what] = @ - 1]
 
@@ -44,11 +46,12 @@ AfterOff(p) == IF p = "off" THEN "off" ELSE "stopping"
 AfterRefusal(a) == IF shelf[a].open THEN "starting" ELSE "off"
 RunFits(m) == shelf[m.who].open /\ m.run = shelf[m.who].run
 RunToStop(a) == shelf[a].run
-WorksFor(a) == who = a
+WritesFirst(a) == a \notin owed
+WorksFor(a) == who = a /\ WritesFirst(a)
 AnsweredBefore(m) == m.run <= shelf[m.who].start
 MustLearnStart(a) == ~ask[a].known
 MayRepeat(a) == ~ask[a].old
-MayDecide == ~leaving
+MayDecide == ~leaving /\ who \notin owed
 
 NewStart(a) == [ask EXCEPT ![a] = [id |-> @.id + 1, known |-> FALSE, old |-> FALSE]]
 
@@ -65,7 +68,7 @@ Switch(a) ==
   /\ UNCHANGED <<leaving, phase, run, ask, shelf, other>>
 
 Notice(a) ==
-  /\ who # None /\ who # a /\ phase[a] \in {"starting", "on"}
+  /\ who # None /\ who # a /\ a \notin owed /\ phase[a] \in {"starting", "on"}
   /\ phase' = [phase EXCEPT ![a] = "stopping"]
   /\ UNCHANGED <<who, leaving, run, ask, job, shelf, net, other, left>>
 
@@ -90,9 +93,21 @@ TurnOff ==
   /\ UNCHANGED <<who, leaving, run, ask, shelf, other>>
 
 SignOut ==
-  /\ who # None /\ ~leaving /\ leaving' = TRUE
+  /\ who # None /\ ~leaving /\ who \notin owed /\ leaving' = TRUE
   /\ phase' = [phase EXCEPT ![who] = AfterOff(@)] /\ LetGo
   /\ UNCHANGED <<who, run, ask, shelf, other, left>>
+
+\* The store can't be written. The sign-out finishes, and the whole stop is owed.
+SignOutUnwritten ==
+  /\ who # None /\ ~leaving /\ phase[who] \in {"starting", "on"} /\ Spend("write")
+  /\ owed' = owed \cup {who} /\ who' = None /\ LetGo
+  /\ UNCHANGED <<leaving, phase, run, ask, shelf, other>>
+
+\* Written before any other work of that account.
+WriteOwed(a) ==
+  /\ a \in owed /\ owed' = owed \ {a}
+  /\ phase' = [phase EXCEPT ![a] = AfterOff(@)]
+  /\ UNCHANGED <<who, leaving, run, ask, job, shelf, net, other, left>>
 
 \* The sign-out waits for the stop a short while and then finishes anyway.
 SignedOut ==
@@ -182,13 +197,19 @@ Work ==
   \/ Answered
 Arrive == \E m \in net : Deliver(m)
 
-Next ==
+Kept ==
   \/ \E a \in Accounts : SignIn(a) \/ Switch(a) \/ GrowOld(a) \/ StopElsewhere(a)
   \/ TurnOn \/ TurnOff \/ SignOut \/ SignedOut \/ StaysSignedIn
   \/ Fail \/ Work \/ Arrive
 
+Next ==
+  \/ Kept /\ UNCHANGED owed
+  \/ SignOutUnwritten \/ \E a \in Accounts : WriteOwed(a)
+
 Spec ==
-  Init /\ [][Next]_vars /\ WF_vars(Work) /\ WF_vars(Arrive) /\ WF_vars(SignedOut)
+  /\ Init /\ [][Next]_vars /\ WF_vars(Work /\ UNCHANGED owed)
+  /\ WF_vars(Arrive /\ UNCHANGED owed) /\ WF_vars(SignedOut /\ UNCHANGED owed)
+  /\ WF_vars(\E a \in Accounts : WriteOwed(a))
 
 \* Once publishing is off, there is no entry, whatever arrives late.
 NothingAfterOff ==
@@ -200,6 +221,9 @@ SignedOutIsOwed ==
 
 \* While signing out, the only work left is the stop.
 LeavingOnlyStops == leaving => phase[who] \in {"stopping", "off"}
+
+\* Who left stays off, also when the store couldn't be written at that moment.
+LeftIsLeft == who \in owed => ~\E m \in net : m.live
 
 \* A run stopped from another device doesn't come back by itself.
 StoppedElsewhereStays == \A a \in Accounts : other[a] => ~shelf[a].copy

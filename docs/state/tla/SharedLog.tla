@@ -20,9 +20,10 @@ None == [kind |-> "none"]
 NoCopy == [through |-> 0, adds |-> {}]
 
 VARIABLES log, copy, receipt, owed, made, dropped, owner, flight,
-          gen, open, mem, write, agent, conn, have, acked, access, told, late
-vars == <<log, copy, receipt, owed, made, dropped, owner, flight,
-          gen, open, mem, write, agent, conn, have, acked, access, told, late>>
+          gen, open, mem, texts, write, agent, conn, have, acked, access, asked,
+          told, late
+vars == <<log, copy, receipt, owed, made, dropped, owner, flight, gen, open, mem,
+          texts, write, agent, conn, have, acked, access, asked, told, late>>
 
 \* log: every change in saved order; the store keeps only those after
 \*   copy.through, and copy.adds for the ones before.
@@ -31,15 +32,17 @@ vars == <<log, copy, receipt, owed, made, dropped, owner, flight,
 \*   each [at, text]. dropped: the tombstone of a removed log.
 \* owner: the session that claimed the log last.
 \* gen, open, mem, write: the session: its number, whether it is open, what it
-\*   merged, its one write on the way.
+\*   merged, its one write on the way. texts: the text at each place still owed,
+\*   [at, text], which the host took while the session read the log or saved.
 \* agent: idle, asked, answered.
 \* conn[p]: the session p is connected to, 0 for none. have[p]: the changes in
 \*   p's window. acked[p]: those p was told are saved.
+\* asked: people whose access was asked for a change, with the answer yes.
 \* told: the session was told that p2's access ended.
-\* late: a change was decided for a person after their access ended.
+\* late: a change was taken from a person without a yes for it.
 stored == <<log, copy, receipt, owed, dropped, owner>>
-session == <<gen, open, mem, write>>
-members == <<conn, have, acked, access, told, late>>
+session == <<gen, open, mem, texts, write>>
+members == <<conn, have, acked, access, asked, told, late>>
 
 Range(s) == {s[i] : i \in 1..Len(s)}
 Logged == Range(log)
@@ -51,13 +54,14 @@ Init ==
   /\ log = <<>> /\ copy = NoCopy /\ receipt = 0 /\ owed = {} /\ made = {}
   /\ dropped = FALSE /\ owner = 0 /\ flight = {}
   /\ gen = 0 /\ open = FALSE /\ mem = {} /\ write = None /\ agent = "idle"
+  /\ texts = {} /\ asked = {}
   /\ conn = [p \in People |-> 0] /\ have = [p \in People |-> {}]
   /\ acked = [p \in People |-> {}] /\ access = [p \in People |-> TRUE]
   /\ told = FALSE /\ late = FALSE
 
 \* Everyone connected is told to join again; what they typed stays with them.
 Close ==
-  /\ open' = FALSE /\ mem' = {} /\ write' = None
+  /\ open' = FALSE /\ mem' = {} /\ write' = None /\ texts' = {} /\ asked' = {}
   /\ conn' = [p \in People |-> 0]
   /\ UNCHANGED <<gen, have, acked, access, told, late>>
 
@@ -68,6 +72,9 @@ Fits(w) == ~dropped /\ w.gen = owner
 OwesWithTheChange == TRUE
 MayCopy == owed = {}
 AskedBefore == receipt # 0
+TextAtOpen(n) == Kept(n)
+TriedFirst == TRUE
+MayTake(p) == p \in asked
 
 Add(w) ==
   /\ log' = Append(log, w.op)
@@ -93,8 +100,10 @@ Land ==
                          IF conn[p] = gen THEN have[p] \cup mem ELSE have[p]]
             /\ acked' = [p \in People |->
                           IF conn[p] = gen /\ w.op = Typed(p) THEN {w.op} ELSE acked[p]]
-       ELSE UNCHANGED <<write, have, acked>>
-    /\ UNCHANGED <<made, dropped, owner, gen, open, mem, agent, conn, access, told, late>>
+            /\ texts' = IF w.op = "edit" THEN texts \cup {[at |-> Len(log) + 1, text |-> mem]}
+                        ELSE texts
+       ELSE UNCHANGED <<write, have, acked, texts>>
+    /\ UNCHANGED <<made, dropped, owner, gen, open, mem, agent, conn, access, asked, told, late>>
 
 \* ---- The session ----
 
@@ -103,10 +112,12 @@ Ready == open /\ write = None
 Send(w) == write' = w /\ flight' = flight \cup {w}
 Adds(op, g) == [kind |-> "add", op |-> op, gen |-> g, through |-> 0, adds |-> {}]
 
-\* Opening claims the log and reads it in one step.
+\* Opening claims the log and reads it in one step. The host sees each place as
+\* it is read, because the text there can't be had later.
 Open ==
   /\ ~open /\ gen < MaxGen /\ ~dropped
   /\ gen' = gen + 1 /\ owner' = gen + 1 /\ open' = TRUE
+  /\ texts' = {[at |-> n, text |-> TextAtOpen(n)] : n \in owed}
   /\ IF log = <<>>
      THEN Send(Adds("seed", gen + 1)) /\ mem' = {"seed"}
      ELSE write' = None /\ mem' = Kept(Len(log)) /\ UNCHANGED flight
@@ -127,22 +138,28 @@ Crash ==
 SaveCopy ==
   /\ Ready /\ MayCopy /\ copy.through < Len(log) /\ Len(log) > 1
   /\ Send([kind |-> "copy", op |-> "none", gen |-> gen, through |-> Len(log), adds |-> mem])
-  /\ UNCHANGED <<stored, made, gen, open, mem, agent, members>>
+  /\ UNCHANGED <<stored, made, gen, open, mem, texts, agent, members>>
 
 \* ---- The host ----
 
-\* The version is made from what the store can still say about its place.
+\* The version is made from the text the host took at its place.
 Make ==
-  \E n \in owed :
-    /\ Ready /\ owed' = owed \ {n}
-    /\ made' = made \cup {[at |-> n, text |-> Kept(n)]}
-    /\ UNCHANGED <<log, copy, receipt, dropped, owner, flight, session, agent, members>>
+  \E v \in texts :
+    /\ Ready /\ owed' = owed \ {v.at} /\ texts' = texts \ {v}
+    /\ made' = made \cup {v}
+    /\ UNCHANGED <<log, copy, receipt, dropped, owner, flight, gen, open, mem, write, agent, members>>
 
 \* The same request asked again is answered by its receipt.
 Edit ==
   /\ Ready /\ agent \in {"idle", "asked"} /\ ~AskedBefore /\ Len(log) < 4
   /\ agent' = "asked" /\ Send(Adds("edit", gen)) /\ mem' = mem \cup {"edit"}
-  /\ UNCHANGED <<stored, made, gen, open, members>>
+  /\ UNCHANGED <<stored, made, gen, open, texts, members>>
+
+\* An edit that is refused is tried on a copy, so it leaves nothing behind.
+RefuseEdit ==
+  /\ Ready /\ agent \in {"idle", "asked"} /\ ~AskedBefore
+  /\ mem' = IF TriedFirst THEN mem ELSE mem \cup {"edit"}
+  /\ UNCHANGED <<stored, made, flight, gen, open, texts, write, agent, members>>
 
 Answer ==
   /\ Ready /\ agent = "asked" /\ AskedBefore /\ agent' = "answered"
@@ -154,31 +171,37 @@ Join(p) ==
   /\ Ready /\ conn[p] # gen /\ access[p]
   /\ conn' = [conn EXCEPT ![p] = gen]
   /\ have' = [have EXCEPT ![p] = @ \cup mem]
-  /\ UNCHANGED <<stored, made, flight, session, agent, acked, access, told, late>>
+  /\ UNCHANGED <<stored, made, flight, session, agent, acked, access, asked, told, late>>
 
 \* A person types whether connected or not.
 Type(p) ==
   /\ "seed" \in have[p] /\ Typed(p) \notin have[p]
   /\ have' = [have EXCEPT ![p] = @ \cup {Typed(p)}]
-  /\ UNCHANGED <<stored, made, flight, session, agent, conn, acked, access, told, late>>
+  /\ UNCHANGED <<stored, made, flight, session, agent, conn, acked, access, asked, told, late>>
 
-\* Access is asked for every change, when it is decided.
+HasNews(p) == Ready /\ conn[p] = gen /\ Typed(p) \in have[p] /\ Typed(p) \notin mem
+
+\* Access is asked for every change. It can end right after the answer; that
+\* change is still taken, and it is the last one.
+Ask(p) ==
+  /\ HasNews(p) /\ access[p] /\ p \notin asked /\ asked' = asked \cup {p}
+  /\ UNCHANGED <<stored, made, flight, session, agent, conn, have, acked, access, told, late>>
+
 Change(p) ==
-  /\ Ready /\ conn[p] = gen /\ Typed(p) \in have[p] /\ Typed(p) \notin mem
-  /\ access[p]
-  /\ late' = (late \/ ~access[p])
+  /\ HasNews(p) /\ MayTake(p)
+  /\ late' = (late \/ p \notin asked) /\ asked' = asked \ {p}
   /\ Send(Adds(Typed(p), gen)) /\ mem' = mem \cup {Typed(p)}
-  /\ UNCHANGED <<stored, made, gen, open, agent, conn, have, acked, access, told>>
+  /\ UNCHANGED <<stored, made, gen, open, texts, agent, conn, have, acked, access, told>>
 
 \* Access ends at its owner first. The session hears of it later, or asks again
 \* after a while, and closes the person's connection.
 EndAccess ==
   /\ access["p2"] /\ access' = [access EXCEPT !["p2"] = FALSE]
-  /\ UNCHANGED <<stored, made, flight, session, agent, conn, have, acked, told, late>>
+  /\ UNCHANGED <<stored, made, flight, session, agent, conn, have, acked, asked, told, late>>
 
 Told ==
   /\ ~access["p2"] /\ ~told /\ told' = TRUE
-  /\ conn' = [conn EXCEPT !["p2"] = 0]
+  /\ conn' = [conn EXCEPT !["p2"] = 0] /\ asked' = asked \ {"p2"}
   /\ UNCHANGED <<stored, made, flight, session, agent, have, acked, access, late>>
 
 \* The log is removed and leaves a tombstone.
@@ -188,9 +211,9 @@ Drop ==
   /\ UNCHANGED <<owner, made, flight, agent>>
 
 Next ==
-  \/ Land \/ Lost \/ Open \/ Crash \/ SaveCopy \/ Make \/ Edit \/ Answer
+  \/ Land \/ Lost \/ Open \/ Crash \/ SaveCopy \/ Make \/ Edit \/ RefuseEdit \/ Answer
   \/ EndAccess \/ Told \/ Drop
-  \/ \E p \in People : Join(p) \/ Type(p) \/ Change(p)
+  \/ \E p \in People : Join(p) \/ Type(p) \/ Ask(p) \/ Change(p)
 
 Spec == Init /\ [][Next]_vars
 
@@ -213,8 +236,8 @@ EndsTheSame ==
 SavedOnce ==
   \A i, j \in 1..Len(log) : log[i] = log[j] => i = j
 
-\* Nothing is taken from a person whose access ended, and once the session was
-\* told they are not connected. Until then they may still be shown changes.
+\* Each change taken had a yes of its own, and once the session was told that
+\* access ended they are not connected. Until then they may be shown changes.
 NothingAfterAccessEnds == ~late /\ (told => conn["p2"] = 0)
 
 GoneStaysGone == dropped => log = <<>> /\ copy = NoCopy /\ receipt = 0 /\ owed = {}
@@ -228,6 +251,9 @@ FactsWithTheChange ==
     /\ receipt # 0 /\ log[receipt] = "edit"
     /\ receipt \in owed \/ \E v \in made : v.at = receipt
 
-\* A version is the text at its place, also after a saved copy.
-OwedCanBeMade == dropped \/ \A v \in made : v.text = Text(v.at)
+\* A version is the text at its place, also after a saved copy or a restart, and
+\* an open session has the text of every version still owed.
+OwedCanBeMade ==
+  dropped \/ /\ \A v \in made : v.text = Text(v.at)
+             /\ Ready => owed = {v.at : v \in texts}
 ====

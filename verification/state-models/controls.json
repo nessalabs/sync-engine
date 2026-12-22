@@ -168,6 +168,13 @@
     "to": "WorksFor(a) == who # None /\\ (who = a \\/ phase[a] = \"stopping\")"
   },
   {
+    "owner": "publishing-run",
+    "name": "go-on-after-a-sign-out-that-could-not-be-written",
+    "rule": "LeftIsLeft",
+    "from": "WritesFirst(a) == a \\notin owed",
+    "to": "WritesFirst(a) == TRUE"
+  },
+  {
     "owner": "shared-log-carry",
     "name": "count-a-change-before-the-log-has-it",
     "rule": "OutsideIsKept",
@@ -208,5 +215,19 @@
     "rule": "ReplacedKeepsAll",
     "from": "  /\\ held = Len(room)\n  /\\ dropped'",
     "to": "  /\\ dropped'"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "lose-track-of-what-the-room-holds",
+    "rule": "NothingForgotten",
+    "from": "/\\ mirror' = mirror \\cup next.adds\n",
+    "to": "/\\ mirror' = mirror\n"
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "take-a-copy-that-cannot-be-opened-as-empty",
+    "rule": "NothingForgotten",
+    "from": "mirror' = {} /\\ unfit' = TRUE",
+    "to": "mirror' = {} /\\ unfit' = FALSE"
   }
 ]

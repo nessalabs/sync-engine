@@ -52,14 +52,21 @@ TypeOutside(x) ==
 
 \* ---- The carrier ----
 
+\* The room gives its saved copy first and then the changes after it. A copy that
+\* can't be opened counts as something the log cannot take.
+Load ==
+  /\ held' = copy.through
+  /\ \/ mirror' = copy.adds /\ doc' = doc \cup copy.adds /\ unfit' = FALSE
+     \/ copy.through > 0 /\ mirror' = {} /\ unfit' = TRUE /\ UNCHANGED doc
+
 \* A generation the carrier did not hold starts it over. What waits for an
 \* answer belonged to the old one.
 Join ==
   /\ ~linked /\ linked' = TRUE /\ seen' = gen
   /\ IF seen = gen
-     THEN UNCHANGED <<held, mirror, unfit, sent>>
-     ELSE held' = 0 /\ mirror' = {} /\ unfit' = FALSE /\ sent' = None
-  /\ UNCHANGED <<doc, roomVars, ids, lost>>
+     THEN UNCHANGED <<doc, held, mirror, unfit, sent>>
+     ELSE sent' = None /\ Load
+  /\ UNCHANGED <<roomVars, ids, lost>>
 
 CaughtUp == linked /\ held = Len(room)
 
@@ -113,7 +120,7 @@ Lose ==
 Stop ==
   /\ lost < MaxLost /\ lost' = lost + 1
   /\ linked' = FALSE /\ held' = 0 /\ mirror' = {} /\ unfit' = FALSE
-  /\ sent' = None /\ seen' = gen
+  /\ sent' = None /\ seen' = 0
   /\ UNCHANGED <<doc, roomVars, ids>>
 
 Next ==
@@ -127,10 +134,8 @@ Spec == Init /\ [][Next]_vars
 
 Idle == CaughtUp /\ sent = None /\ ~unfit
 
-\* With nothing left to carry, both sides hold the same text.
-BothSidesTheSame == (Idle /\ doc \subseteq mirror) => doc = InRoom
-
-\* The carrier has nothing left to carry only when the room has everything.
+\* With nothing on its way, the log has all of the room, and the carrier knows
+\* exactly what the room still lacks. So with nothing to send both are the same.
 NothingForgotten == Idle => InRoom \subseteq doc /\ mirror = InRoom
 
 \* A change the room kept is in the log, or still in the room for it.

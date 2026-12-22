@@ -24,6 +24,12 @@ WIDER = [
         {"TurnsOn": 1, "TurnsOff": 1, "Failures": 2, "Stops": 1},
         ["NothingAfterOff", "StoppedElsewhereStays"],
     ),
+    (
+        "published-item",
+        {"TurnsOff": 1, "Stops": 1, "Fades": 1, "LateWrites": 1},
+        [],
+    ),
+    ("published-item", {"Changes": 3, "LateWrites": 1}, []),
     ("publishing-run", {"TurnsOff": 1, "Failures": 1}, []),
     ("shared-log-carry", {"MaxLost": 2, "MaxGen": 3}, []),
 ]
@@ -38,8 +44,11 @@ def configured(text, bounds, rules):
 
 
 def only(config, rule):
-    kept = [line for line in config.splitlines() if not re.match(r"(INVARIANT|PROPERTY) ", line)]
-    return "\n".join([*kept, f"INVARIANT {rule}", ""])
+    return "".join(
+        line
+        for line in config.splitlines(keepends=True)
+        if line.split()[0] not in ("INVARIANT", "PROPERTY") or line.split()[1] == rule
+    )
 
 
 def check(jar, case):
@@ -50,7 +59,7 @@ def check(jar, case):
         spec.write_text(case["spec"])
         config.write_text(case["config"])
         run = subprocess.run(
-            ["java", "-XX:+UseParallelGC", "-Xmx3g", "-cp", str(jar), "tlc2.TLC"]
+            ["java", f"-Djava.io.tmpdir={temp}", "-XX:+UseParallelGC", "-Xmx3g", "-cp", str(jar), "tlc2.TLC"]
             + ["-workers", "1", "-metadir", str(folder / "states")]
             + ["-config", str(config), str(spec)],
             cwd=folder,
@@ -60,6 +69,8 @@ def check(jar, case):
         )
     broken = re.search(r"Error: Invariant (\w+) is violated", run.stdout)
     broken = broken and broken[1]
+    if "Temporal properties were violated" in run.stdout:
+        broken = case["temporal"]
     states = re.findall(r"([\d,]+) distinct states found", run.stdout)
     clean = run.returncode == 0 and "No error has been found" in run.stdout
     passed = broken == case["breaks"] if case["breaks"] else clean
@@ -79,13 +90,13 @@ def check(jar, case):
 def cases():
     controls = [
         control
-        for name in ("controls.json", "shared-log-controls.json")
+        for name in ("controls.json", "wide-controls.json")
         for control in json.loads((ROOT / "verification/state-models" / name).read_text())
     ]
     for owner, model in OWNERS.items():
         spec = (MODELS / f"{model}.tla").read_text()
         config = (MODELS / f"{model}.cfg").read_text()
-        base = {"model": model, "spec": spec, "config": config, "breaks": None}
+        base = {"model": model, "spec": spec, "config": config, "breaks": None, "temporal": None}
         yield {**base, "name": "baseline"}
         for wide, bounds, rules in WIDER:
             if wide == owner:
@@ -101,8 +112,11 @@ def cases():
                 **base,
                 "name": control["name"],
                 "spec": broken,
-                "config": only(config, control["rule"]),
+                "config": configured(
+                    only(config, control["rule"]), control.get("bounds", {}), []
+                ),
                 "breaks": control["rule"],
+                "temporal": control["rule"] if f"PROPERTY {control['rule']}" in config else None,
             }
 
 
@@ -115,7 +129,8 @@ def main():
     if hashlib.sha256(jar.read_bytes()).hexdigest() != JAR_SHA256:
         raise SystemExit("use the official TLC v1.7.4 release")
     with concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
-        results = list(pool.map(lambda case: check(jar, case), cases()))
+        longest_first = sorted(cases(), key=lambda case: case["name"] != "wider")
+        results = list(pool.map(lambda case: check(jar, case), longest_first))
     print(json.dumps(results, indent=1))
     raise SystemExit(0 if all(result["passed"] for result in results) else 1)
 

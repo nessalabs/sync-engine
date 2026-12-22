@@ -38,7 +38,8 @@ The room owns its order and its generation. The carrier's state is memory. After
 | If this happens | Then |
 | --- | --- |
 | The answer to our change is lost | It is sent again under the same id, and the room keeps it once |
-| The carrier stops | It reads the room from the start. Merging the same change twice adds nothing |
+| The carrier stops | It loads the room's saved copy and the changes after it. Merging the same change twice adds nothing |
+| That copy can't be opened | The room's content is replaced from the log, which has it all |
 | The room starts over | Nothing from the earlier generation counts any more |
 | Someone outside sends what the log can't take | The rest is still read. Then the room's content is replaced, and nothing that fits is lost |
 

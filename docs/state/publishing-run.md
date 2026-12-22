@@ -15,7 +15,7 @@ model:
 
 # Leave nothing open behind you
 
-You sign out on a train without a connection. The sign-out has to finish, and your copies still have to go. So the stop is written down first, and it is the first thing done when you are back.
+You sign out on a train without a connection. The sign-out has to finish, and your copies still have to go. So the stop is written down, and it is the first thing done when you are back.
 
 ```mermaid
 stateDiagram-v2
@@ -38,6 +38,7 @@ The publisher saves the state for each account. The shelf owns the runs.
 | The shelf has already forgotten that request | The open runs are read instead |
 | Another device stopped the run | Publishing turns off here. It never starts again by itself |
 | Another account signs in | Work stops at once. The first account's run waits for that account |
+| The sign-out can't be written down | It finishes anyway. The stop is kept in memory and written before any other work of that account. A restart before that forgets it |
 | Someone turns publishing on during a sign-out | It is refused |
 
 **Not covered here:** how long a sign-out waits. See the [design](../design/publishing-and-shared-logs.md#leaving).

@@ -8,10 +8,10 @@
 EXTENDS Naturals, TLC
 
 \* How often each thing may happen, and whether publishing is on to begin with.
-CONSTANTS TurnsOn, TurnsOff, Changes, Failures, Stops, StartsOn
+CONSTANTS TurnsOn, TurnsOff, Changes, Failures, Stops, Fades, LateWrites, StartsOn
 
-VARIABLES src, keep, phase, run, ask, there, at, job, shelf, net, other, left
-vars == <<src, keep, phase, run, ask, there, at, job, shelf, net, other, left>>
+VARIABLES src, keep, phase, run, ask, there, at, job, shelf, net, other, left, slow
+vars == <<src, keep, phase, run, ask, there, at, job, shelf, net, other, left, slow>>
 
 \* src: the item's change number. keep: whether it is wanted now;
 \* deleting it, leaving it out and giving it away all end that.
@@ -21,10 +21,13 @@ vars == <<src, keep, phase, run, ask, there, at, job, shelf, net, other, left>>
 \* In memory: job, the one thing the publisher does: st, the change it read,
 \* whether it waits for an answer, and the answer.
 \* shelf: the shelf's run, whether it is open and the newest start it answered,
-\* and the item's attempt, revision and the change its entry says, 0 for none.
+\* the item's attempt, revision and the change its entry says, 0 for none, and
+\* faded, the newest change the shelf had and lost.
 \* net: requests on their way; a live one is the one job waits for.
 \* other: another device stopped this run and nobody turned them on again.
 \* left: how often each thing may still happen.
+\* slow: a write to disk whose answer the publisher gave up on, the change it
+\* says, 0 for none. The store refuses it once the item was written again.
 
 Idle == [st |-> "idle", c |-> 0, waits |-> FALSE, ans |-> <<>>]
 
@@ -33,10 +36,10 @@ Init ==
   /\ phase = (IF StartsOn THEN "on" ELSE "off")
   /\ run = (IF StartsOn THEN 1 ELSE 0) /\ there = "no" /\ at = 0
   /\ ask = [id |-> 0, known |-> TRUE] /\ job = Idle
-  /\ shelf = [run |-> run, open |-> StartsOn, start |-> 0, att |-> 0, rev |-> 0, copy |-> 0]
-  /\ net = {} /\ other = FALSE
+  /\ shelf = [run |-> run, open |-> StartsOn, start |-> 0, att |-> 0, rev |-> 0, copy |-> 0, faded |-> 0]
+  /\ net = {} /\ other = FALSE /\ slow = 0
   /\ left = [on |-> TurnsOn, off |-> TurnsOff, change |-> Changes,
-              fail |-> Failures, stop |-> Stops]
+              fail |-> Failures, stop |-> Stops, fade |-> Fades, late |-> LateWrites]
 
 Spend(what) == left[what] > 0 /\ left' = [left EXCEPT ![what] = @ - 1]
 
@@ -52,6 +55,9 @@ AfterOff(kept) == IF shelf.open THEN "stopping" ELSE "off"
 SaveFits(m) == shelf.open /\ m.run = shelf.run /\ m.rev = shelf.rev /\ m.att = shelf.att
 EndsAttempt == TRUE
 AfterRefusal == IF shelf.open THEN "starting" ELSE "off"
+LateIsRefused == TRUE
+MissingOrOld == shelf.copy < at
+NotKnown == there = "no" /\ shelf.copy # 0
 
 NewStart == ask' = [id |-> ask.id + 1, known |-> FALSE]
 
@@ -92,6 +98,12 @@ SealAgain ==
   /\ net' = net \cup {[live |-> FALSE, kind |-> "save", run |-> shelf.run,
                        att |-> shelf.att + 1, rev |-> shelf.rev, c |-> shelf.copy]}
   /\ UNCHANGED <<source, disk, job, other>>
+
+\* The shelf loses an entry, or goes back to one it had before.
+Fade ==
+  /\ shelf.open /\ Spend("fade")
+  /\ \E c \in 0..(shelf.copy - 1) : shelf' = [shelf EXCEPT !.copy = c, !.faded = shelf.copy]
+  /\ UNCHANGED <<source, disk, job, net, other>>
 
 Crash ==
   /\ job # Idle /\ Spend("fail") /\ LetGo
@@ -200,6 +212,17 @@ Saved ==
      THEN at' = Recorded(job.c) /\ there' = "maybe" /\ UNCHANGED <<phase, run, ask>>
      ELSE UNCHANGED disk
 
+\* The shelf saved it, and the write that says so gets no answer.
+SavedSlowly ==
+  /\ Answered("saving") /\ job.ans[1] = "done" /\ slow = 0 /\ Spend("late")
+  /\ slow' = job.c /\ job' = Idle
+  /\ UNCHANGED <<source, disk, shelf, net, other>>
+
+SlowLands ==
+  /\ slow # 0 /\ slow' = 0
+  /\ IF phase = "on" THEN at' = slow /\ there' = "maybe" ELSE UNCHANGED <<at, there>>
+  /\ UNCHANGED <<phase, run, ask, source, job, shelf, net, other, left>>
+
 Remove ==
   /\ phase = "on" /\ job = Idle /\ ~keep /\ there # "no"
   /\ there' = "leaving" /\ at' = 0
@@ -220,9 +243,10 @@ Removed ==
 
 \* At start and now and then: is the shelf still open, and is the entry there?
 Compare ==
-  /\ phase = "on" /\ job = Idle /\ (~shelf.open \/ shelf.run # run \/ (at # 0 /\ shelf.copy = 0))
+  /\ phase = "on" /\ job = Idle /\ (~shelf.open \/ shelf.run # run \/ MissingOrOld \/ NotKnown)
   /\ IF shelf.open /\ shelf.run = run
-     THEN at' = 0 /\ UNCHANGED <<phase, run, ask, there>>
+     THEN at' = 0 /\ there' = (IF NotKnown THEN "maybe" ELSE there)
+          /\ UNCHANGED <<phase, run, ask>>
      ELSE StartOver(AfterRefusal)
   /\ UNCHANGED <<job, Nothing>>
 
@@ -231,23 +255,36 @@ Work ==
   \/ Remove \/ Fenced \/ Removed \/ Compare
 
 World ==
-  Revise \/ Toggle \/ TurnOn \/ TurnOff \/ StopElsewhere \/ SealAgain \/ Crash
+  Revise \/ Toggle \/ TurnOn \/ TurnOff \/ StopElsewhere \/ SealAgain \/ Fade \/ Crash
   \/ \E m \in net : Lose(m)
 
-Next == Work \/ World \/ GiveUp \/ \E m \in net : Deliver(m)
+\* Each beginning writes the item, also when it says the same as before.
+WrittenAgain ==
+  \/ <<run', there', at'>> # <<run, there, at>>
+  \/ job = Idle /\ job'.st \in {"copying", "leaving"}
+Others == Work \/ World \/ GiveUp \/ \E m \in net : Deliver(m)
+
+Next ==
+  \/ Others /\ slow' = IF LateIsRefused /\ WrittenAgain THEN 0 ELSE slow
+  \/ SavedSlowly \/ SlowLands
 
 Spec ==
   /\ Init /\ [][Next]_vars
-  /\ WF_vars(Work) /\ WF_vars(GiveUp) /\ WF_vars(\E m \in net : Deliver(m))
+  /\ WF_vars(Work /\ Next) /\ WF_vars(GiveUp /\ Next)
+  /\ WF_vars((\E m \in net : Deliver(m)) /\ Next)
 
 \* Once publishing is off, there is no entry, whatever arrives late.
 NothingAfterOff == phase = "off" => shelf.copy = 0
 
-\* What the publisher calls published is what the shelf holds.
-PublishedIsThere == (phase = "on" /\ at = src /\ ~other) => shelf.copy = src
+\* What the publisher calls published is what the shelf holds, unless the shelf
+\* itself lost it. Then the next comparison finds that out.
+PublishedIsThere ==
+  (phase = "on" /\ at = src /\ ~other /\ shelf.faded <= shelf.copy) => shelf.copy = src
 
-\* The publisher never loses sight of an entry it may have made.
-NoneForgotten == (phase = "on" /\ there = "no") => shelf.copy = 0
+\* The publisher never loses sight of an entry it may have made. After the shelf
+\* lost one, a late save may still bring it back, and a comparison finds it.
+NoneForgotten ==
+  (phase = "on" /\ there = "no" /\ shelf.faded = 0) => shelf.copy = 0
 
 \* A run stopped from another device doesn't come back by itself.
 StoppedElsewhereStays == other => shelf.copy = 0

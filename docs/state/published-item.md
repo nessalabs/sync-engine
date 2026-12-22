@@ -27,7 +27,7 @@ stateDiagram-v2
   Maybe --> Leaving: not wanted
   Says --> Leaving: not wanted
   Leaving --> No: the shelf says it is gone
-  Leaving --> Maybe: wanted again
+  Leaving --> Says: wanted again, and the shelf saved it
 ```
 
 The publisher saves this state. The shelf owns the attempt that may write to an entry and the entry's revision.
@@ -37,6 +37,8 @@ The publisher saves this state. The shelf owns the attempt that may write to an 
 | The process stops after the shelf saved | The state is still Maybe. The next round reads the entry, sees it is right, and writes that down |
 | The item changes while it is sent | The change that was read is written down, not the newest. The item is sent again |
 | A save arrives after a removal | The removal ended its attempt, so the shelf refuses it |
-| The item is wanted again while a removal is on its way | The entry the shelf still shows is not trusted. A new attempt sends it |
+| The item is wanted again while a removal is on its way | The entry the shelf still shows is not trusted. The state stays Leaving until a new save is answered |
+| A write to the publisher's own store lands late | It names the version it was made from, so the store refuses it |
+| The shelf loses the entry | The next comparison finds that and sends it again |
 
 **Not covered here:** what the entry holds, keys, and a shelf that was restored from a backup. See the [design](../design/publishing-and-shared-logs.md#publishing).
