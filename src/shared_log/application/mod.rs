@@ -1,6 +1,7 @@
 //! The session: the order in which a change is checked, merged, saved and shown.
 
 mod append;
+mod carry;
 mod connection;
 mod document;
 mod join;
@@ -9,6 +10,7 @@ mod ports;
 mod session;
 
 pub use append::{Appended, Asked, Permission, Seen, Written};
+pub use carry::{Carry, CarryProblem, Content, Made, Replacement, TurnedDown};
 pub use connection::{Event, Events, WhenEnded};
 pub use join::{Joined, Joiner, Member};
 pub use outside::{Outside, ShownOutside};

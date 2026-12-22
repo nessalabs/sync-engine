@@ -9,14 +9,14 @@
 \* ones made in the room. "bad" is one from outside the log cannot take.
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANTS Here, Outside, MaxLost, MaxGen, OutsideSaves
+CONSTANTS Here, Outside, MaxLost, MaxGen, OutsideSaves, Unsaved, TooLarge, SlowSwap
 
 None == [id |-> 0, adds |-> {}]
 
 VARIABLES doc, room, gen, copy, linked, seen, held, mirror, unfit, sent, ids,
-          lost, dropped
+          lost, dropped, swap
 vars == <<doc, room, gen, copy, linked, seen, held, mirror, unfit, sent, ids,
-          lost, dropped>>
+          lost, dropped, swap>>
 roomVars == <<room, gen, copy, dropped>>
 
 \* doc: the log's saved text. room: the room's changes in order, each
@@ -25,8 +25,11 @@ roomVars == <<room, gen, copy, dropped>>
 \* linked: the carrier is connected. seen: the generation it joined. held: the
 \*   last change it has dealt with. mirror: what it knows the room holds.
 \*   unfit: the room holds something the log cannot take: "no", a "change", or
-\*   its saved "copy" as a whole. sent: the change
-\*   that has no answer yet. These are memory, lost when the carrier stops.
+\*   its saved "copy" as a whole. Or a change of ours is too "large" for the
+\*   room. sent: the change that has no answer yet. These are memory, lost when
+\*   the carrier stops.
+\* swap: a replacement on its way to the room: the generation and the end it was
+\*   made for, its content, and what only an unreadable copy held.
 
 AddsOf(s) == UNION {s[i].adds : i \in 1..Len(s)}
 InRoom == AddsOf(room)
@@ -34,23 +37,24 @@ UpTo(n) == UNION {room[i].adds : i \in {j \in 1..Len(room) : j <= n}}
 Fits(change) == change.adds \cap {"bad"} = {}
 LogTakes(c) == Fits(c)
 NoCopy == [through |-> 0, adds |-> {}]
+NoSwap == [gen |-> 0, through |-> 0, adds |-> {}, lost |-> {}]
 
 Init ==
   /\ doc = {} /\ room = <<>> /\ gen = 1 /\ copy = NoCopy
   /\ linked = FALSE /\ seen = 1 /\ held = 0 /\ mirror = {} /\ unfit = "no"
-  /\ sent = None /\ ids = 0 /\ lost = 0 /\ dropped = {}
+  /\ sent = None /\ ids = 0 /\ lost = 0 /\ dropped = {} /\ swap = NoSwap
 
 \* ---- People ----
 
 TypeHere(a) ==
   /\ a \notin doc /\ doc' = doc \cup {a}
-  /\ UNCHANGED <<roomVars, linked, seen, held, mirror, unfit, sent, ids, lost>>
+  /\ UNCHANGED <<roomVars, linked, seen, held, mirror, unfit, sent, ids, lost, swap>>
 
 \* The room never reads a change, so it takes a bad one too.
 TypeOutside(x) ==
   /\ x \notin InRoom /\ x \notin doc
   /\ room' = Append(room, [id |-> 0, adds |-> {x}])
-  /\ UNCHANGED <<doc, gen, copy, dropped, linked, seen, held, mirror, unfit, sent, ids, lost>>
+  /\ UNCHANGED <<doc, gen, copy, dropped, linked, seen, held, mirror, unfit, sent, ids, lost, swap>>
 
 \* ---- The carrier ----
 
@@ -69,7 +73,7 @@ Join ==
   /\ IF seen = gen
      THEN UNCHANGED <<doc, held, mirror, unfit, sent>>
      ELSE sent' = None /\ Load
-  /\ UNCHANGED <<roomVars, ids, lost>>
+  /\ UNCHANGED <<roomVars, ids, lost, swap>>
 
 CaughtUp == linked /\ held = Len(room)
 
@@ -85,57 +89,91 @@ Take ==
            ELSE /\ unfit' = (IF unfit = "copy" THEN "copy" ELSE "change")
                 /\ UNCHANGED <<doc, mirror>>
         /\ sent' = IF sent # None /\ next.id = sent.id THEN None ELSE sent
-  /\ UNCHANGED <<roomVars, linked, seen, ids, lost>>
+  /\ UNCHANGED <<roomVars, linked, seen, ids, lost, swap>>
 
 \* What the room lacks, as one change.
 Send ==
   /\ CaughtUp /\ unfit = "no" /\ sent = None /\ doc \ mirror # {}
   /\ ids' = ids + 1
   /\ sent' = [id |-> ids + 1, adds |-> doc \ mirror]
-  /\ UNCHANGED <<doc, roomVars, linked, seen, held, mirror, unfit, lost>>
+  /\ UNCHANGED <<doc, roomVars, linked, seen, held, mirror, unfit, lost, swap>>
 
 \* The room keeps a change once for each id, whenever it arrives.
 Arrive ==
   /\ linked /\ sent # None /\ \A i \in 1..Len(room) : room[i].id # sent.id
   /\ room' = Append(room, sent)
-  /\ UNCHANGED <<doc, gen, copy, dropped, linked, seen, held, mirror, unfit, sent, ids, lost>>
+  /\ UNCHANGED <<doc, gen, copy, dropped, linked, seen, held, mirror, unfit, sent, ids, lost, swap>>
+
+\* The room won't take a change this large. Its whole content goes another way.
+Refuse ==
+  /\ TooLarge /\ linked /\ sent # None /\ \A i \in 1..Len(room) : room[i].id # sent.id
+  /\ sent' = None /\ unfit' = (IF unfit = "no" THEN "large" ELSE unfit)
+  /\ UNCHANGED <<doc, roomVars, linked, seen, held, mirror, ids, lost, swap>>
 
 Save ==
-  /\ linked /\ unfit = "no" /\ held > copy.through
+  /\ linked /\ unfit \in {"no", "large"} /\ held > copy.through
   /\ copy' = [through |-> held, adds |-> mirror]
-  /\ UNCHANGED <<doc, room, gen, dropped, linked, seen, held, mirror, unfit, sent, ids, lost>>
+  /\ UNCHANGED <<doc, room, gen, dropped, linked, seen, held, mirror, unfit, sent, ids, lost, swap>>
 
 \* While the carrier is away someone else saves the copy, which can hold what the
 \* log won't take.
 SaveOutside ==
   /\ OutsideSaves /\ ~linked /\ Len(room) > copy.through
   /\ copy' = [through |-> Len(room), adds |-> InRoom]
-  /\ UNCHANGED <<doc, room, gen, dropped, linked, seen, held, mirror, unfit, sent, ids, lost>>
+  /\ UNCHANGED <<doc, room, gen, dropped, linked, seen, held, mirror, unfit, sent, ids, lost, swap>>
+
+\* A room that lost what it hadn't saved starts over with nothing. People who had
+\* typed there send it again, as TypeOutside.
+PutBack ==
+  /\ Unsaved /\ copy = NoCopy /\ room # <<>> /\ gen < MaxGen /\ lost < MaxLost
+  /\ room' = <<>> /\ gen' = gen + 1 /\ linked' = FALSE /\ lost' = lost + 1
+  /\ UNCHANGED <<doc, copy, dropped, seen, held, mirror, unfit, sent, ids, swap>>
+
+OnlyInTheCopy == IF unfit = "copy" THEN copy.adds ELSE {}
+MayReplace == linked /\ unfit # "no" /\ gen < MaxGen /\ held = Len(room)
+
+\* The room's whole content becomes the log's. Everyone joins again.
+Swapped(adds, only) ==
+  /\ dropped' = ((InRoom \ {"bad"}) \ adds) \ only
+  /\ room' = <<[id |-> 0, adds |-> adds]>> /\ gen' = gen + 1
+  /\ copy' = [through |-> 1, adds |-> adds] /\ linked' = FALSE
 
 \* The room swaps its whole content only when the carrier has dealt with its
-\* last change. Everyone joins again.
+\* last change.
 Replace ==
-  /\ linked /\ unfit # "no" /\ gen < MaxGen
-  /\ held = Len(room)
-  /\ dropped' = ((InRoom \ {"bad"}) \ doc) \ (IF unfit = "copy" THEN copy.adds ELSE {})
-  /\ room' = <<[id |-> 0, adds |-> doc]>> /\ gen' = gen + 1
-  /\ copy' = [through |-> 1, adds |-> doc] /\ linked' = FALSE
+  /\ ~SlowSwap /\ MayReplace /\ Swapped(doc, OnlyInTheCopy)
+  /\ UNCHANGED <<doc, seen, held, mirror, unfit, sent, ids, lost, swap>>
+
+\* The same, when it takes a while to get there. The room takes it only while it
+\* is still where the carrier read it.
+AskReplace ==
+  /\ SlowSwap /\ MayReplace /\ swap = NoSwap
+  /\ swap' = [gen |-> seen, through |-> held, adds |-> doc, lost |-> OnlyInTheCopy]
+  /\ UNCHANGED <<doc, roomVars, linked, seen, held, mirror, unfit, sent, ids, lost>>
+
+StillThere == swap.gen = gen /\ swap.through = Len(room)
+
+ReplaceArrives ==
+  /\ swap # NoSwap /\ swap' = NoSwap
+  /\ IF StillThere THEN Swapped(swap.adds, swap.lost)
+     ELSE UNCHANGED <<roomVars, linked>>
   /\ UNCHANGED <<doc, seen, held, mirror, unfit, sent, ids, lost>>
 
 \* The connection breaks at any moment, answers included.
 Lose ==
   /\ linked /\ lost < MaxLost /\ linked' = FALSE /\ lost' = lost + 1
-  /\ UNCHANGED <<doc, roomVars, seen, held, mirror, unfit, sent, ids>>
+  /\ UNCHANGED <<doc, roomVars, seen, held, mirror, unfit, sent, ids, swap>>
 
 \* The carrier stops. Only the log and the room are left.
 Stop ==
   /\ lost < MaxLost /\ lost' = lost + 1
   /\ linked' = FALSE /\ held' = 0 /\ mirror' = {} /\ unfit' = "no"
   /\ sent' = None /\ seen' = 0
-  /\ UNCHANGED <<doc, roomVars, ids>>
+  /\ UNCHANGED <<doc, roomVars, ids, swap>>
 
 Next ==
-  \/ Join \/ Take \/ Send \/ Arrive \/ Save \/ SaveOutside \/ Replace \/ Lose \/ Stop
+  \/ Join \/ Take \/ Send \/ Arrive \/ Save \/ SaveOutside \/ Refuse \/ Replace \/ AskReplace \/ ReplaceArrives
+  \/ PutBack \/ Lose \/ Stop
   \/ \E a \in Here : TypeHere(a)
   \/ \E x \in Outside \cup {"bad"} : TypeOutside(x)
 

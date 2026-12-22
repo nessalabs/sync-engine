@@ -270,6 +270,14 @@ pub trait Merged: Sized + Send + Sync + 'static {
     /// When `have` can't be read.
     fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeProblem>;
 
+    /// What is here and not in `other`, or `None`. Unlike [`lacking`](Self::lacking) it
+    /// leaves out every deletion that `other` has, so its size doesn't grow with all that
+    /// was ever deleted.
+    ///
+    /// # Errors
+    /// When one of the documents can't be read.
+    fn missing_in(&self, other: &Self) -> Result<Option<Vec<u8>>, MergeProblem>;
+
     /// Looks at a change and takes nothing.
     ///
     /// # Errors

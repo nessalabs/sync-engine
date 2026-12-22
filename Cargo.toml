@@ -42,6 +42,10 @@ name = "share_one_document"
 required-features = ["yrs"]
 
 [[example]]
+name = "carry_to_a_room"
+required-features = ["yrs"]
+
+[[example]]
 name = "transcript_sqlite"
 required-features = ["sqlite"]
 

@@ -158,5 +158,28 @@
     "bounds": {
       "OutsideSaves": "TRUE"
     }
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "replace-a-room-that-went-on",
+    "rule": "ReplacedKeepsAll",
+    "from": "StillThere == swap.gen = gen /\\ swap.through = Len(room)",
+    "to": "StillThere == swap.gen = gen",
+    "bounds": {
+      "SlowSwap": "TRUE"
+    }
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "replace-a-room-that-started-over",
+    "rule": "ReplacedKeepsAll",
+    "from": "StillThere == swap.gen = gen /\\ swap.through = Len(room)",
+    "to": "StillThere == swap.through = Len(room)",
+    "bounds": {
+      "SlowSwap": "TRUE",
+      "Unsaved": "TRUE",
+      "MaxLost": 2,
+      "MaxGen": 3
+    }
   }
 ]

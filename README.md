@@ -26,6 +26,7 @@ availability claim yet.
 | Networked catalogues | Bounded loopback head, manifest and payload reads; two persisted receivers, interruption/restart and wire accounting | `python3 scripts/verify-slice-7.py` |
 | Publishing to a remote shelf | One entry for each item, kept right through lost and late answers, restarts, sign-outs and a second device; the host seals what the shelf can't read. A memory store and a check for a host's own | `python3 scripts/verify-publishing.py` |
 | One log for many writers | Each change is checked, merged, saved together with the host's own fact, and only then shown; requests done once, saved copies, people from outside, limits. A memory store, a check for a host's own, and a Yjs merge behind the feature `yrs` | `python3 scripts/verify-shared-log.py` |
+| A log carried to a room elsewhere | For people who reach only a room that numbers changes and can't read them. It says what to take, send, save and replace, and does no I/O | `python3 scripts/verify-shared-log.py` |
 | Artifact bytes | On-demand 64 KiB chunks, durable staging, complete SHA-256 verification before publication, version/deletion fences and scope revocation | `python3 scripts/verify-artifact-transfer.py` |
 
 Each command runs from the repository root and exits nonzero on failure. CI runs

@@ -1,6 +1,6 @@
 # Publish to a remote shelf, and share one log between many writers
 
-**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Publishing is built, except reading another device's entries (step 4). Shared logs are built. Carrying is not built yet.
+**Status: partly built.** Issue [#129](https://github.com/nessalabs/sync-engine/issues/129). Publishing is built, except reading another device's entries (step 4). Shared logs and carrying are built.
 
 ## User intent
 
@@ -274,7 +274,7 @@ Someone who joins says what they hold and gets what they lack as of one place. L
 
 | The host tells it | It answers |
 | --- | --- |
-| Joined, with the room's generation, saved copy and end | Load the copy, go on from here, or this doesn't add up |
+| Joined, with the room's generation, saved copy and end | Load the copy, read on from here, or this doesn't add up |
 | The copy, opened, and whether the log took it, or that it can't be opened | |
 | A change in order, opened, and whether the log took it | Next, known already, or a gap |
 | The log's content and what it has that the mirror lacks, both read at one moment | The bytes to send, that both sides are the same, or that they differ under the same numbers |
@@ -284,7 +284,15 @@ Someone who joins says what they hold and gets what they lack as of one place. L
 | What does the room have? | The mirror's state, for `join` and `lacking` |
 | | The room's content must be replaced, and up to which number |
 
+A change for the room has what the log has and the mirror hasn't, deletions too. A Yjs state doesn't say what was deleted, so a change made from the state alone would carry every deletion the document ever had. The documents themselves are compared (`Merged::missing_in`), and a change stays as small as what was typed.
+
 An ordinary copy can only be made from the mirror and never from the log's own state, which the room may not have yet. A **replacement** is the opposite: it is made from the log, because then the mirror is what's wrong or a change is too large to send. It is asked for when the log couldn't take something, when a copy couldn't be opened, and when both sides hold different content under the same numbers, which only `same_content` can see. What was only in a copy that the log couldn't take is lost then. The log takes a copy whole or not at all.
+
+A replacement names the generation and the number the room was at when everything in it was read. The room must refuse it when it is anywhere else by then, or it would lose what somebody sent meanwhile. The carrier then reads on and asks again.
+
+A room can also start over because it was put back to an older time. Its generation is above 1 then, and it may begin above 0 without a saved copy. The carrier reads what it has, and sends what it lacks. In generation 1 a beginning above 0 without a copy means that something was left out, and the carrier refuses to go on.
+
+After a stop, or when something doesn't add up, a new `Carry` begins from the room again and gets to the same end. Whoever is outside must send again, under the same request, what has no number yet.
 
 The room's messages, its keys, how long to wait, and moving a page between public and private stay with the host.
 
@@ -319,9 +327,9 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | [`PublishedItem`](../state/tla/PublishedItem.tla) | One item and its entry, with lost and late requests, a late write to the store, and a shelf that loses an entry | 1,643. Three wider runs, up to 893,039 |
 | [`PublishingRun`](../state/tla/PublishingRun.tla) | Turning on and off and leaving, for two accounts, also when the store can't be written | 1,319, and 5,873 wider |
 | [`SharedLog`](../state/tla/SharedLog.tla) | Two people, one agent request, two sessions, a saved copy and the host's facts | 74,518 |
-| [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,790. Two wider runs, up to 7,731 |
+| [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,790. Four wider runs, up to 25,070 |
 
-`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 41 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
+`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 43 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 

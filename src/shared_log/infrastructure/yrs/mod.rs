@@ -14,6 +14,8 @@ use ::yrs::{
 use scan::{scan, scan_state};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+/// How an update begins that brings no items: it counts their writers first.
+const NO_ITEMS: &[u8] = &[0];
 const MOST_STATE_PER_CHANGE_BYTE: usize = 16;
 /// The new item and up to two that it splits, a deleted range, and the writer. The first
 /// item in a text holds its name too.
@@ -129,6 +131,25 @@ impl Merged for YrsDoc {
             None => StateVector::default(),
         };
         held(|| self.doc.transact().encode_state_as_update_v1(&have))
+    }
+
+    fn missing_in(&self, other: &Self) -> Result<Option<Vec<u8>>, MergeProblem> {
+        held(|| {
+            let theirs = other.doc.transact().snapshot();
+            let txn = self.doc.transact();
+            let ours = txn.snapshot();
+            let mut change = txn.encode_state_as_update_v1(&theirs.state_map);
+            // An update ends with every deletion of the document, whatever the state says.
+            let deletions = ours.delete_set.encode_v1();
+            if !change.ends_with(&deletions) {
+                return Err(MergeProblem::Broken);
+            }
+            change.truncate(change.len() - deletions.len());
+            let fresh = ours.delete_set.diff(&theirs.delete_set);
+            let is_same = change == NO_ITEMS && fresh.is_empty();
+            change.extend(fresh.encode_v1());
+            Ok((!is_same).then_some(change))
+        })?
     }
 
     fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeProblem> {

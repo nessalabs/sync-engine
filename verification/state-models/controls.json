@@ -199,7 +199,7 @@
     "owner": "shared-log-carry",
     "name": "a-copy-that-skips-a-change",
     "rule": "CopyIsExact",
-    "from": "/\\ linked /\\ unfit = \"no\" /\\ held > copy.through",
+    "from": "/\\ linked /\\ unfit \\in {\"no\", \"large\"} /\\ held > copy.through",
     "to": "/\\ linked /\\ held > copy.through"
   },
   {
@@ -213,8 +213,8 @@
     "owner": "shared-log-carry",
     "name": "replace-without-reading-to-the-end",
     "rule": "ReplacedKeepsAll",
-    "from": "  /\\ held = Len(room)\n  /\\ dropped'",
-    "to": "  /\\ dropped'"
+    "from": "gen < MaxGen /\\ held = Len(room)\n",
+    "to": "gen < MaxGen\n"
   },
   {
     "owner": "shared-log-carry",

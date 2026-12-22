@@ -40,6 +40,21 @@ fn a_merge_does_what_a_merge_must(merge: &impl TestMerge) {
     late.merge(&missing).unwrap();
     assert_eq!(late.body(), a.body());
     assert_eq!(late.merge(&a.lacking(None).unwrap()).unwrap(), None);
+    let to_late = a.missing_in(&late).unwrap();
+    assert_eq!((to_late, late.missing_in(&a)), (None, Ok(None)));
+    let mut behind = merge.open(writer(4)).unwrap();
+    behind.merge(&first).unwrap();
+    let cut = a.edit(&[edit(0, 1, "")]).unwrap().unwrap();
+    late.merge(&a.missing_in(&late).unwrap().unwrap()).unwrap();
+    assert_eq!(a.missing_in(&late), Ok(None), "a deletion alone is missed");
+    assert!(late.merge(&cut).unwrap().is_none());
+    behind
+        .merge(&a.missing_in(&behind).unwrap().unwrap())
+        .unwrap();
+    assert_eq!(behind.body(), a.body());
+    assert_eq!(behind.missing_in(&a), Ok(None));
+    a.edit(&[edit(0, 0, "a")]).unwrap();
+    late.merge(&a.missing_in(&late).unwrap().unwrap()).unwrap();
     for wrong in [&[0x80, 0x80, 0x80, 0x80, 0x01][..], b"\xff"] {
         assert_eq!(a.lacking(Some(wrong)), Err(MergeProblem::Malformed));
     }
@@ -51,6 +66,30 @@ fn a_merge_does_what_a_merge_must(merge: &impl TestMerge) {
 fn both_merges_do_what_a_merge_must() {
     a_merge_does_what_a_merge_must(&PlainMerge);
     a_merge_does_what_a_merge_must(&yjs());
+}
+
+fn what_is_missing_stays_small(merge: &impl TestMerge) {
+    let mut log = merge.open(writer(1)).unwrap();
+    let mut room = merge.open(writer(2)).unwrap();
+    log.edit(&[edit(0, 0, "ab")]).unwrap();
+    let mut largest = [0, 0];
+    for round in 0..200 {
+        log.edit(&[edit(1, 0, "x")]).unwrap();
+        log.edit(&[edit(0, 1, ""), edit(1, 0, "y")]).unwrap();
+        let missing = log.missing_in(&room).unwrap().unwrap();
+        room.merge(&missing).unwrap();
+        assert!(room.same_content(&log));
+        largest[round / 100] = largest[round / 100].max(missing.len());
+    }
+    let whole = log.lacking(Some(&room.state())).unwrap().len();
+    assert!(largest[1] <= largest[0] + 24, "{largest:?}");
+    assert!(largest[1] * 5 < whole, "{largest:?} {whole}");
+}
+
+#[test]
+fn what_is_missing_does_not_grow_with_what_was_deleted() {
+    what_is_missing_stays_small(&PlainMerge);
+    what_is_missing_stays_small(&yjs());
 }
 
 fn growth_is_never_guessed_too_small(merge: &impl TestMerge) {

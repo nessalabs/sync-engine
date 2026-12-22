@@ -25,6 +25,7 @@ diagramLinks: {}
 | Publishing decisions, publisher and its ports | publishing/domain, publishing/application | [One item](published-item.md), [turning on and off](publishing-run.md); tests that break every call |
 | Memory publisher store and the check for a host's own | publishing/infrastructure | check_store |
 | Session, its ports, connections and limits | shared_log/domain, shared_log/application | [The log](shared-log.md); tests that break every call, with both merges |
+| Carrier between a log and a room | shared_log/domain/room.rs, shared_log/application/carry.rs | [Carrying it](shared-log-carry.md); every order of its steps with small numbers; a room that numbers changes, with the line cut at each step |
 | Memory log store and the check for a host's own | shared_log/infrastructure | check_store |
 | Plain merge and Yjs merge | shared_log/infrastructure/plain.rs, yrs | One suite for both; changes that Yjs made; every byte changed in turn |
 | Stand-in faults and the time | broken.rs, clock.rs | Every publishing and shared log test |
