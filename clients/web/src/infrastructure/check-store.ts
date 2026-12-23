@@ -233,8 +233,9 @@ async function checkCopies(store: OutboxStore & CopyStore): Promise<void> {
   await answers(store.begin(old, sealed("p6"), true), "stale", "refuse to begin with it")
 
   const dropped: CopyClaim = (await found()).claim
-  await store.drop(place, "k")
   await store.drop(place, "never there")
+  await has(["p5"], "leave a copy under another key alone")
+  await store.drop(place, "k")
   await has(undefined, "drop a copy")
   await answers(store.keep(dropped, sealed("p7")), "stale", "refuse to add after a drop")
   await answers(
