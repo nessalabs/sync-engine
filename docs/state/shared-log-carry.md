@@ -42,6 +42,7 @@ The room owns its order and its generation. The carrier's state is memory. After
 | That copy can't be opened, or the log can't take it | The rest is still read. Then the room's content is replaced from the log. What was only in that copy is lost |
 | The room starts over | Nothing from the earlier generation counts any more |
 | The room was put back and lost changes | It begins under a new generation, and gets what it lacks from the log |
+| The log goes back to an earlier moment, after a power cut or from a backup | The room still has what the log lost. The carrier brings it back, with all that was typed on top |
 | A change is too large for the room | Its content is replaced, with the change in it |
 | Someone sends a change while we replace the content | The room refuses the replacement. The change is read, and the replacement is made again |
 | Someone outside sends what the log can't take | The rest is still read. Then the room's content is replaced, and no other change is lost |

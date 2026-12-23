@@ -10,7 +10,7 @@ use super::ports::{
 use crate::shared_log::domain::{
     Ended, Growth, Id, Limits, NotReady, PieceProblem, Progress, SessionNumber, WriterId,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Why something wasn't done. Nothing was saved, except after [`Ended`](Self::Ended),
 /// where a write may have been.
@@ -91,6 +91,8 @@ pub struct LogSession<H: Host> {
     pub(super) progress: Progress,
     pub(super) document: Document<H::Merge>,
     pub(super) holders: HashMap<WriterId, H::Person>,
+    /// The numbers the log gave out in this session, its own too.
+    pub(super) given: HashSet<WriterId>,
     pub(super) connections: BTreeMap<WriterId, Connection<H>>,
     since_copy: SinceCopy,
 }
@@ -175,6 +177,7 @@ impl<H: Host> LogSession<H> {
             progress,
             document,
             holders: HashMap::new(),
+            given: HashSet::from([writer]),
             connections: BTreeMap::new(),
             since_copy,
         };

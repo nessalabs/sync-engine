@@ -160,7 +160,11 @@ pub trait LogStore<H: Host>: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<Receipt>, StoreProblem>> + Send;
 
     /// A number for this person that nobody ever had, below
-    /// [`FIRST_OUTSIDE_WRITER`](crate::shared_log::domain::FIRST_OUTSIDE_WRITER).
+    /// [`FIRST_OUTSIDE_WRITER`](crate::shared_log::domain::FIRST_OUTSIDE_WRITER). This and
+    /// the number of a claim stay new when the store was put back to an earlier moment,
+    /// from a backup or by a power cut. A counter goes back with it, so draw them at
+    /// random and check them against the ones that are known. Two texts under one number
+    /// can never be brought together again.
     fn new_writer(
         &self,
         log: &Id,

@@ -7,6 +7,7 @@ use crate::shared_log::application::{
 };
 use crate::shared_log::domain::{Id, SessionNumber, WriterId};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// A fact of the host's, and the end of the log when it was saved.
@@ -25,8 +26,7 @@ struct Log<H: Host> {
     copy: Option<Copy>,
     changes: Vec<Change<H::Author>>,
     facts: Vec<Noted<H::Fact>>,
-    given: Vec<Option<H::Person>>,
-    outside: BTreeMap<WriterId, H::Person>,
+    writers: BTreeMap<WriterId, Option<H::Person>>,
     receipts: BTreeMap<Id, Vec<(H::Person, Receipt)>>,
 }
 
@@ -39,19 +39,34 @@ impl<H: Host> Default for Log<H> {
             copy: None,
             changes: Vec::new(),
             facts: Vec::new(),
-            given: Vec::new(),
-            outside: BTreeMap::new(),
+            writers: BTreeMap::new(),
             receipts: BTreeMap::new(),
         }
     }
 }
 
+impl<H: Host<Fact: Clone>> Clone for Log<H> {
+    fn clone(&self) -> Self {
+        Self {
+            is_removed: self.is_removed,
+            session: self.session,
+            place: self.place,
+            copy: self.copy.clone(),
+            changes: self.changes.clone(),
+            facts: self.facts.clone(),
+            writers: self.writers.clone(),
+            receipts: self.receipts.clone(),
+        }
+    }
+}
+
 impl<H: Host> Log<H> {
-    fn give(&mut self, person: Option<H::Person>) -> Result<WriterId, StoreProblem> {
-        self.given.push(person);
-        let number = u32::try_from(self.given.len()).ok().map(WriterId::new);
-        let number = number.filter(|writer| !writer.is_outside());
-        number.ok_or(StoreProblem::Corrupt)
+    fn give(&mut self, writer: WriterId, person: Option<H::Person>) -> Result<(), StoreProblem> {
+        if writer.is_outside() {
+            return Err(StoreProblem::Corrupt);
+        }
+        self.writers.insert(writer, person);
+        Ok(())
     }
 
     fn receipt(&self, person: &H::Person, request: &Id) -> Option<Receipt> {
@@ -95,6 +110,17 @@ pub struct MemoryStore<H: Host> {
     /// What goes wrong.
     pub faults: Broken,
     logs: Arc<Mutex<Logs<H>>>,
+    /// The last writer number that was given out. It never goes back.
+    numbers: AtomicU32,
+}
+
+/// All logs as they were at one moment.
+pub struct Backup<H: Host>(Logs<H>);
+
+impl<H: Host> std::fmt::Debug for Backup<H> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Backup").finish_non_exhaustive()
+    }
 }
 
 impl<H: Host> Default for MemoryStore<H> {
@@ -102,6 +128,7 @@ impl<H: Host> Default for MemoryStore<H> {
         Self {
             faults: Broken::default(),
             logs: Arc::default(),
+            numbers: AtomicU32::default(),
         }
     }
 }
@@ -128,7 +155,24 @@ fn held<'a, H: Host>(
     }
 }
 
+impl<H: Host<Fact: Clone>> MemoryStore<H> {
+    /// Everything as it is now.
+    pub fn backup(&self) -> Backup<H> {
+        Backup(locked(&self.logs).clone())
+    }
+
+    /// Puts everything back. What was saved since is gone, but no writer number is
+    /// given out again.
+    pub fn restore(&self, backup: Backup<H>) {
+        *locked(&self.logs) = backup.0;
+    }
+}
+
 impl<H: Host> MemoryStore<H> {
+    fn new_number(&self) -> WriterId {
+        WriterId::new(self.numbers.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
     async fn call<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut Logs<H>) -> Result<T, StoreProblem> + Send + 'static,
@@ -148,16 +192,17 @@ where
     H::Fact: Clone,
 {
     async fn claim(&self, log: &Id) -> Result<Claimed<H::Author, H::State>, StoreProblem> {
-        let log = log.clone();
+        let (log, writer) = (log.clone(), self.new_number());
         self.call(move |logs| {
             let log = logs.entry(log).or_default();
             if log.is_removed {
                 return Err(StoreProblem::Removed);
             }
             log.session += 1;
+            log.give(writer, None)?;
             Ok(Claimed {
                 session: SessionNumber::new(log.session),
-                writer: log.give(None)?,
+                writer,
                 copy: log.copy.clone(),
                 changes: log.changes.clone(),
                 state: log.facts.clone(),
@@ -222,9 +267,12 @@ where
         session: SessionNumber,
         person: &H::Person,
     ) -> Result<WriterId, StoreProblem> {
-        let (log, person) = (log.clone(), person.clone());
-        self.call(move |logs| held(logs, &log, session)?.give(Some(person)))
-            .await
+        let (log, person, writer) = (log.clone(), person.clone(), self.new_number());
+        self.call(move |logs| {
+            held(logs, &log, session)?.give(writer, Some(person))?;
+            Ok(writer)
+        })
+        .await
     }
 
     async fn hold_writer(
@@ -237,7 +285,8 @@ where
         let (log, person) = (log.clone(), person.clone());
         self.call(move |logs| {
             let log = held(logs, &log, session)?;
-            Ok(log.outside.entry(writer).or_insert(person).clone())
+            let holder = log.writers.entry(writer).or_insert(Some(person));
+            holder.clone().ok_or(StoreProblem::Corrupt)
         })
         .await
     }
@@ -245,14 +294,8 @@ where
     async fn holder(&self, log: &Id, writer: WriterId) -> Result<Option<H::Person>, StoreProblem> {
         let log = log.clone();
         self.call(move |logs| {
-            let Some(log) = logs.get(&log) else {
-                return Ok(None);
-            };
-            if writer.is_outside() {
-                return Ok(log.outside.get(&writer).cloned());
-            }
-            let at = (writer.get() as usize).checked_sub(1);
-            Ok(at.and_then(|at| log.given.get(at)).cloned().flatten())
+            let holder = logs.get(&log).and_then(|log| log.writers.get(&writer));
+            Ok(holder.cloned().flatten())
         })
         .await
     }

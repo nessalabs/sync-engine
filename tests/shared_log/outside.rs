@@ -5,6 +5,7 @@ with_each_merge!(
     a_number_from_outside_belongs_to_whoever_used_it_first,
     a_refused_change_gives_nobody_a_number,
     a_copy_with_our_own_changes_is_let_in,
+    nobody_gets_a_number_that_a_copy_brought,
     who_brings_it_must_be_allowed_to_write,
     people_outside_are_shown_and_leave_with_who_shows_them,
     however_many_are_here_whoever_joins_sees_them,
@@ -108,8 +109,11 @@ mod cases {
             let refused = brings(&mut session, carrier, &Outside::One("zoe"), &theirs).await;
             assert_eq!(refused, Err(Refusal::Invalid));
             let ours = typed(&world, &mut session, 900, " x");
+            let refused = brings(&mut session, carrier, &MIA, &ours).await;
+            assert_eq!(refused, Err(Refusal::Invalid));
+            let forged = typed(&world, &mut session, carrier.get(), " x");
             for whose in [MIA, Outside::Several] {
-                let refused = brings(&mut session, carrier, &whose, &ours).await;
+                let refused = brings(&mut session, carrier, &whose, &forged).await;
                 assert_eq!(refused, Err(Refusal::Invalid), "{whose:?}");
             }
             let direct = session.change(carrier, &theirs, Fact::Typed).await;
@@ -171,6 +175,20 @@ mod cases {
         assert_eq!(text(&mut session), "theirs one ours");
         let (_, doc) = session.read().unwrap();
         assert!(doc.same_content(&room));
+    }
+
+    pub async fn nobody_gets_a_number_that_a_copy_brought(merge: impl TestMerge) {
+        let (world, mut session) = World::with(merge, "one").await;
+        let carrier = carrier(&mut session).await;
+        let lost = typed(&world, &mut session, 900, " lost");
+        let placed = brings(&mut session, carrier, &Outside::Several, &lost).await;
+        assert_eq!(placed, Ok(Some(2)));
+        let more = typed(&world, &mut session, 900, "!");
+        let refused = brings(&mut session, carrier, &MIA, &more).await;
+        assert_eq!(refused, Err(Refusal::Invalid));
+        let refused = session.change(carrier, &more, Fact::Typed).await;
+        assert_eq!(refused, Err(Refusal::Invalid));
+        assert_eq!(text(&mut session), "one lost");
     }
 
     pub async fn who_brings_it_must_be_allowed_to_write(merge: impl TestMerge) {
