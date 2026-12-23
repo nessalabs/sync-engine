@@ -14,24 +14,25 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/local-copy.md"
   ]
-sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
+sourceRevision: "d85c25de546627c1a39f6812a46c1f90d8339dae"
 diagramLinks: {}
 model:
   spec: tla/LocalCopy.tla
   config: tla/LocalCopy.cfg
 modelCheck:
-  sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
+  sourceRevision: "d85c25de546627c1a39f6812a46c1f90d8339dae"
   checker: tlc-1.7.4
-  date: 2026-12-23T02:15:12.045Z
+  date: 2026-12-23T02:48:42.733Z
   config: tla/LocalCopy.cfg
-  modelDigest: 3870b01f3249db318cbac24231776827f8670b4c4683d2246b74cd2ed89c713c
-  states: 1083
+  modelDigest: ab517ba53f5e554c30204abb57bf7bbba997bf6b629e6fce5306ab065a291e09
+  states: 553
   held:
     - TypedStays
     - RefusedStaysGone
     - NoCopyNoPieces
     - CopyIsWhole
     - OnlyWhatTheServiceHas
+    - NothingFromBefore
   broke: []
   unchecked: []
 ---
