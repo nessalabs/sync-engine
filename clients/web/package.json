@@ -10,7 +10,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./model": { "types": "./dist/model/queue.d.ts", "default": "./dist/model/queue.js" },
+    "./model": {
+      "types": "./dist/model/queue.d.ts",
+      "default": "./dist/model/queue.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
@@ -23,11 +26,13 @@
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit",
     "prepare": "npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "format": "prettier --check src test e2e"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "fake-indexeddb": "^6.2.5",
+    "prettier": "^3.10.3",
     "typescript": "^5.9.2",
     "vitest": "^5.1.2"
   }

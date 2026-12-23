@@ -221,5 +221,35 @@
     "bounds": {
       "LogGoesBack": "TRUE"
     }
+  },
+  {
+    "owner": "outbox",
+    "name": "let-a-dead-window-write-after-a-takeover",
+    "rule": "InOrder",
+    "bounds": {
+      "Windows": "{1, 2, 3}"
+    },
+    "from": "MayPut(w) == \\A id \\in write[w].holds : \\E r \\in Rows : r.id = id /\\ r.by = w",
+    "to": "MayPut(w) == TRUE"
+  },
+  {
+    "owner": "outbox",
+    "name": "take-only-part-of-what-is-there",
+    "rule": "InOrder",
+    "bounds": {
+      "Windows": "{1, 2, 3}"
+    },
+    "from": "MayTake(w, v) == By(Rows, v) = By(Ids(seen[w]), v)",
+    "to": "MayTake(w, v) == TRUE"
+  },
+  {
+    "owner": "outbox",
+    "name": "write-after-the-scope-was-forgotten",
+    "rule": "ForgottenStaysGone",
+    "bounds": {
+      "MaxForgets": 1
+    },
+    "from": "IsCurrent(w) == pass[w] = epoch",
+    "to": "IsCurrent(w) == TRUE"
   }
 ]

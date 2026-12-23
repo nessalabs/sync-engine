@@ -29,6 +29,7 @@ diagramLinks: {}
 | Carrier between a log and a room | shared_log/domain/room.rs, shared_log/application/carry.rs | [Carrying it](shared-log-carry.md); every order of its steps with small numbers; a room that numbers changes, with the line cut at each step |
 | Memory log store and the check for a host's own | shared_log/infrastructure | check_store |
 | Plain merge and Yjs merge | shared_log/infrastructure/plain.rs, yrs | One suite for both; changes that Yjs made; every byte changed in turn |
+| Unsent changes of a web client, its ports and its IndexedDB store | clients/web | [Unsent changes](outbox.md); every call to the disk broken, seeded runs, checkStore |
 | Stand-in faults and the time | broken.rs, clock.rs | Every publishing and shared log test |
 | Memory source/receivers | infrastructure/memory.rs | Default no-database lab1 and contract tests |
 | SQLite identity/schema, source and receiver | infrastructure/sqlite/* | [Adapters](adapters.md); reopen/rollback/competing-handle tests/lab2 |
