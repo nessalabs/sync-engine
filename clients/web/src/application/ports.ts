@@ -35,9 +35,15 @@ export interface Sealed {
   readonly reason?: string
 }
 
+export interface ArrivedChange {
+  readonly id: string
+  /** The number of the copy that the window knew when the answer came, if it knew one. */
+  readonly copy?: number | undefined
+}
+
 /** What became of changes that are on disk. */
 export interface Settled {
-  readonly arrived: readonly string[]
+  readonly arrived: readonly ArrivedChange[]
   readonly dropped: readonly string[]
   readonly refused: readonly { readonly id: string; readonly reason: string }[]
 }
@@ -97,8 +103,10 @@ export interface OutboxStore {
   /**
    * Clears what arrived and what was dropped, and marks what was refused. Where there is a
    * copy of the claim's place and key, a change that arrived becomes a piece of it, under
-   * its id. Ids that aren't there are passed over. Never "full" or "taken": what arrived or
-   * was refused is so whoever has it.
+   * its id, unless it names another copy's number: that copy went, and the new one may be
+   * of a thing that never had the change. Ids that aren't there are passed over. On a full
+   * disk copies go first, and it is only "full" when that didn't help. Never "taken": what
+   * arrived or was refused is so whoever has it.
    */
   settle(claim: Claim, settled: Settled): Promise<StoreAnswer>
   /** What there is, for all places. */
@@ -141,7 +149,8 @@ export interface CopyAt extends Place {
  * Keeps sealed copies beside the unsent changes, in the same database, under the same
  * `forget`. When there is no room for a write, whole copies go first, those that were
  * looked at longest ago, and never the one that is written to. An unsent change is never
- * refused while there is a copy that could go.
+ * refused while there is a copy that could go. Copies that went stay gone when the write
+ * then fails, since they can be fetched again.
  */
 export interface CopyStore {
   /** Also makes the copy the last one to go. */

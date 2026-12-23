@@ -1,5 +1,4 @@
 import {
-  arrived,
   awayCopy,
   copyStep,
   heard,
@@ -7,7 +6,6 @@ import {
   lookedAt,
   stale,
   stepped,
-  type Answered,
   type Copy as State,
   type CopyStep,
 } from "../model/copy.ts"
@@ -50,7 +48,10 @@ export interface CopyView {
    * is written until the window looks again and is let in again.
    */
   readonly isStale: boolean
-  /** Whether all that this window heard could be opened without a connection. */
+  /**
+   * Whether all that this window heard could be opened without a connection, as far as it
+   * knows. That a copy was dropped elsewhere it hears at its next write or look.
+   */
   readonly isWhole: boolean
 }
 
@@ -67,17 +68,25 @@ export interface Copy {
    */
   look(): Promise<Shown>
   /**
-   * The service let the window in and gave it `whole`. Keeps a copy from now on. Never
-   * with something that the service doesn't have, since it may refuse that: such a change
-   * is in the outbox, and comes here with `arrived`. With `startsOver` the thing isn't what
-   * it was, and the copy so far goes. That needs a look right
-   * before it, or the copy is stale.
+   * The service let the window in and gave it `whole`. `shown` is what the look before
+   * asking returned. Does nothing when there was a look or a refusal since, because the
+   * answer is older than that. Keeps a copy from now on. Never with something that the
+   * service doesn't have, since it may refuse that: such a change is in the outbox, and
+   * comes here with `arrived`. With `startsOver` the thing isn't what it was, and the copy
+   * so far goes. That needs a look right before it, or the copy is stale.
    */
-  letIn(whole: Uint8Array, options?: { readonly startsOver?: boolean }): void
+  letIn(
+    shown: Shown,
+    whole: Uint8Array,
+    options?: { readonly startsOver?: boolean },
+  ): void
   /** Something of somebody else came. */
   heard(bytes: Uint8Array): void
-  /** Takes what {@link Outbox.answered} returned. */
-  arrived(changes: readonly Answered[]): void
+  /**
+   * For {@link Outbox.answered}: the service has these changes of this window. Answers the
+   * number of the copy that the window knows, if it ever looked.
+   */
+  arrived(changes: readonly Uint8Array[]): number | undefined
   /**
    * The service said that this person may not have the thing. Deletes the copy, and tries
    * again until that is done. Never for a connection that failed.
@@ -92,7 +101,10 @@ export interface Copies {
   open(place: Place, lock: Lock, merge: Merge): Copy
   /** Every copy there is, to ask the service whether the person may still have it. */
   all(): Promise<readonly CopyAt[]>
-  /** Deletes one. An open window can't write to it any more. */
+  /**
+   * Deletes one, and tries again until that is done. An open window can't write to it any
+   * more.
+   */
   drop(place: Place, key: string): Promise<void>
 }
 
@@ -101,13 +113,17 @@ export function copies(parts: CopiesParts): Copies {
   return {
     open: (place, lock, merge) => new OpenCopy(place, lock, merge, parts),
     all: () => store.copies(),
-    drop: (place, key) => store.drop(place, key),
+    drop: (place, key) => dropped(place, key, parts),
   }
 }
 
 class OpenCopy implements Copy {
   #copy: State = awayCopy
   #pass = 0
+  /** The copy that this window last knew, also while it looks again. */
+  #number: number | undefined
+  /** What the newest look returned. */
+  #shown: Shown | undefined
   /** Counts looks and refusals. A look that was overtaken by either changes nothing. */
   #turn = 0
   #isWriting = false
@@ -139,6 +155,9 @@ class OpenCopy implements Copy {
 
   async look(): Promise<Shown> {
     if (this.#closed !== undefined) throw new Error("the copy is closed")
+    this.#shown = undefined
+    // What it heard before the connection was lost isn't anywhere else on this computer.
+    await this.#flush()
     const turn = this.#leave()
     await this.#writing
     await this.#dropping
@@ -157,30 +176,38 @@ class OpenCopy implements Copy {
       }),
     )
     const isShown = found.pieces !== undefined && !startsOver
-    return {
+    this.#shown = {
       pieces: isShown ? changes(pieces).map(({ bytes }) => bytes) : undefined,
       unsent: changes(unsent),
     }
+    return this.#shown
   }
 
-  letIn(whole: Uint8Array, { startsOver = false } = {}): void {
+  letIn(shown: Shown, whole: Uint8Array, { startsOver = false } = {}): void {
+    if (shown !== this.#shown) return
     this.#set(letIn(this.#copy, whole.slice(), startsOver))
   }
 
   heard(bytes: Uint8Array): void {
-    this.#set(heard(this.#copy, bytes.slice()))
+    this.#set(heard(this.#copy, [bytes.slice()]))
   }
 
-  arrived(changes: readonly Answered[]): void {
-    this.#set(arrived(this.#copy, changes))
+  arrived(changes: readonly Uint8Array[]): number | undefined {
+    const number = this.#number
+    this.#set(heard(this.#copy, changes))
+    return number
   }
 
   shutOut(): Promise<void> {
     this.#leave()
-    this.#dropping ??= this.#drop().finally(() => {
-      this.#dropping = undefined
-    })
-    return this.#dropping
+    // One that is on its way may have reached the disk before the newest look.
+    const dropping = Promise.resolve(this.#dropping)
+      .then(() => dropped(this.place, this.lock.key, this.parts))
+      .finally(() => {
+        if (this.#dropping === dropping) this.#dropping = undefined
+      })
+    this.#dropping = dropping
+    return dropping
   }
 
   close(): Promise<boolean> {
@@ -188,11 +215,16 @@ class OpenCopy implements Copy {
     return this.#closed
   }
 
-  async #close(): Promise<boolean> {
+  /** Writes what is owed now, once. */
+  async #flush(): Promise<void> {
     await this.#writing
     this.#stopWaiting()
     this.#start()
     await this.#writing
+  }
+
+  async #close(): Promise<boolean> {
+    await this.#flush()
     const { isWhole } = this.view()
     this.#leave()
     return isWhole
@@ -201,25 +233,16 @@ class OpenCopy implements Copy {
   /** Writes nothing more for the access it had. */
   #leave(): number {
     this.#stopWaiting()
+    this.#shown = undefined
     this.#set(awayCopy)
     this.#turn += 1
     return this.#turn
   }
 
-  async #drop(): Promise<void> {
-    for (let failures = 0; ; failures += 1) {
-      try {
-        return await this.parts.store.drop(this.place, this.lock.key)
-      } catch (error) {
-        this.#threw(error)
-        await new Promise<void>((go) => (this.parts.after ?? after)(waitOf(failures), go))
-      }
-    }
-  }
-
   #set(copy: State): void {
     if (copy === this.#copy) return
     this.#copy = copy
+    if (copy.stage === "looked" || copy.stage === "in") this.#number = copy.number
     this.#write()
     for (const listener of [...this.#listeners]) {
       try {
@@ -342,6 +365,18 @@ async function opened(
       bytes: await lock.open(sealed, place, id),
     })),
   )
+}
+
+/** A copy must not outlast a refusal because the disk failed once. */
+async function dropped(place: Place, key: string, parts: CopiesParts): Promise<void> {
+  for (let failures = 0; ; failures += 1) {
+    try {
+      return await parts.store.drop(place, key)
+    } catch (error) {
+      ;(parts.onError ?? console.error)(error)
+      await new Promise<void>((go) => (parts.after ?? after)(waitOf(failures), go))
+    }
+  }
 }
 
 /** Those that could be opened. */

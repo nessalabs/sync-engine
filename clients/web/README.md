@@ -42,24 +42,27 @@ After a restart, `all.left()` names what still has something to send.
 A sealed copy of what the service gave, for things made of pieces that merge in any order, such as Yjs documents. [How it works](../../docs/design/local-copy.md).
 
 ```ts
+import { copies } from "@nessalabs/nessa-sync-web"
+
 const store = indexedDbOutboxStore() // the same one as above
 const kept = copies({ store })
 const copy = kept.open(box.place, lock, (pieces) => Y.mergeUpdates([...pieces]))
 
 async function join() {
-  const { pieces, unsent } = await copy.look() // before every time the service is asked
+  const shown = await copy.look() // before every time the service is asked
+  const { pieces, unsent } = shown
   if (pieces) show([...pieces, ...unsent.map(({ bytes }) => bytes)])
   try {
     const whole = await service.join()
     show([whole, ...unsentNow()]) // from the start, not on top of what was shown
-    copy.letIn(whole) // only what the service has
+    copy.letIn(shown, whole) // only what the service has
   } catch (error) {
     if (isNoAccess(error)) await copy.shutOut() // never for a connection that failed
   }
 }
 
 service.onChange((bytes) => copy.heard(bytes))
-copy.arrived(box.answered(batch)) // where send() has box.answered(batch)
+box.answered(batch, copy) // in send(), so that the copy has it too
 ```
 
 When `copy.view().isStale`, join again after a while. After each new connection, ask the service about every place in `await kept.all()`, and `kept.drop` those that it refuses.

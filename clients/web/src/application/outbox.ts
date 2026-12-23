@@ -21,7 +21,7 @@ import {
   type Queue,
   type Trouble,
 } from "../model/queue.ts"
-import type { Answered } from "../model/copy.ts"
+import type { Copy } from "./copy.ts"
 import type {
   Claim,
   Left,
@@ -89,10 +89,10 @@ export interface Outbox {
    */
   next(maxBytes: number): Batch | undefined
   /**
-   * The batch arrived. It is cleared, or becomes part of the copy where there is one. Give
-   * what this returns to that {@link Copy}.
+   * The batch arrived. It is cleared. With a `copy` of the same place it becomes part of
+   * that, and without one, part of whatever copy there is on disk.
    */
-  answered(batch: Batch): readonly Answered[]
+  answered(batch: Batch, copy?: Pick<Copy, "arrived">): void
   /** The batch may not have arrived. It is handed out again. */
   unanswered(batch: Batch): void
   /** The batch will never be taken. With `andLater`, neither will what came after it. */
@@ -205,11 +205,11 @@ class OpenOutbox implements Outbox {
     return batch
   }
 
-  answered(batch: Batch): readonly Answered[] {
-    const { out, disk } = this.#queue
-    const changes = out?.number === batch.number ? out.changes : []
-    this.#set(answered(this.#queue, batch))
-    return changes.map(({ id, bytes }) => ({ bytes, isOnDisk: disk.has(id) }))
+  answered(batch: Batch, copy?: Pick<Copy, "arrived">): void {
+    const { out } = this.#queue
+    if (out?.number !== batch.number) return
+    const number = copy?.arrived(out.changes.map(({ bytes }) => bytes))
+    this.#set(answered(this.#queue, batch, number))
   }
 
   unanswered(batch: Batch): void {

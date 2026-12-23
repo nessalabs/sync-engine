@@ -32,7 +32,10 @@ type Disk = ReadonlyMap<string, string | undefined>
 export type DiskStep =
   | {
       readonly do: "settle"
-      readonly arrived: readonly string[]
+      readonly arrived: readonly {
+        readonly id: string
+        readonly copy?: number | undefined
+      }[]
       readonly dropped: readonly string[]
       readonly refused: readonly Aside[]
     }
@@ -53,6 +56,8 @@ export interface Queue {
   readonly disk: Disk
   /** Refused changes that the person has seen. Anything else that goes has arrived. */
   readonly dropped: ReadonlySet<string>
+  /** For changes that arrived: the number of the copy that the window knew then. */
+  readonly copies: ReadonlyMap<string, number>
 }
 
 export const lockedQueue: Queue = {
@@ -64,6 +69,7 @@ export const lockedQueue: Queue = {
   batches: 0,
   disk: new Map(),
   dropped: new Set(),
+  copies: new Map(),
 }
 
 export function added(queue: Queue, change: Change): Queue {
@@ -118,9 +124,12 @@ export function handedOut(queue: Queue, maxBytes: number): readonly [Queue, Batc
 }
 
 /** The receiver has the batch. */
-export function answered(queue: Queue, batch: Batch): Queue {
+export function answered(queue: Queue, batch: Batch, copy?: number): Queue {
   if (queue.out?.number !== batch.number) return queue
-  return withoutFirst(queue, queue.out.changes.length)
+  const { changes } = queue.out
+  const copies = new Map(queue.copies)
+  if (copy !== undefined) for (const { id } of changes) copies.set(id, copy)
+  return { ...withoutFirst(queue, changes.length), copies }
 }
 
 /** Nobody knows whether the receiver has the batch. It goes out again. */
@@ -188,7 +197,9 @@ export function diskStep(queue: Queue): DiskStep | undefined {
   )
   if (clear.length > 0 || refused.length > 0) {
     const isDropped = (id: string) => queue.dropped.has(id)
-    const arrived = clear.filter((id) => !isDropped(id))
+    const arrived = clear
+      .filter((id) => !isDropped(id))
+      .map((id) => ({ id, copy: queue.copies.get(id) }))
     return { do: "settle", arrived, dropped: clear.filter(isDropped), refused }
   }
   const changes = wanted.filter(({ id }) => !queue.disk.has(id))
@@ -200,19 +211,29 @@ export function written(queue: Queue, step: DiskStep): Queue {
   if (queue.isForgotten) return queue
   const disk = new Map(queue.disk)
   if (step.do === "settle") {
-    for (const id of [...step.arrived, ...step.dropped]) disk.delete(id)
+    const gone = [...step.arrived.map(({ id }) => id), ...step.dropped]
+    for (const id of gone) disk.delete(id)
     for (const { id, reason } of step.refused) disk.set(id, reason)
-    const dropped = new Set([...queue.dropped].filter((id) => !step.dropped.includes(id)))
-    const next = { ...queue, disk, dropped }
+    const next = settling({ ...queue, disk })
     return isKept(next) ? without(next, "trouble") : next
   }
   for (const change of step.changes) disk.set(change.id, reasonOf(change))
-  return { ...without(queue, "trouble"), disk }
+  return settling({ ...without(queue, "trouble"), disk })
 }
 
 /** The disk didn't do the step. Changes may go out without it. */
 export function notWritten(queue: Queue, trouble: "full" | "failed"): Queue {
-  return queue.isForgotten ? queue : { ...queue, trouble }
+  return queue.isForgotten ? queue : settling({ ...queue, trouble })
+}
+
+/** After a step nothing is on its way to disk. How a change that isn't there went is moot. */
+function settling(queue: Queue): Queue {
+  const { disk, dropped, copies } = queue
+  return {
+    ...queue,
+    dropped: new Set([...dropped].filter((id) => disk.has(id))),
+    copies: new Map([...copies].filter(([id]) => disk.has(id))),
+  }
 }
 
 /** Whether everything would be as it is now after a restart, a refusal's reason too. */

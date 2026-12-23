@@ -134,9 +134,10 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore & C
     async settle(claim, { arrived, dropped, refused }): Promise<StoreAnswer> {
       if (isStale(claim)) return "forgotten"
       const copy = copyAt(claim.place, claim.key)
-      for (const id of arrived) {
+      for (const { id, copy: number = copy.number } of arrived) {
         const row = rows.get(id)
-        if (row !== undefined) copy.pieces?.push({ id, sealed: row.sealed })
+        const isPart = row !== undefined && number === copy.number
+        if (isPart) copy.pieces?.push({ id, sealed: row.sealed })
         rows.delete(id)
       }
       for (const id of dropped) rows.delete(id)
@@ -158,9 +159,11 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore & C
     async look(place, key) {
       const copy = copyAt(place, key)
       if (copy.pieces) copy.used = uses += 1
-      const { kept } = await this.read(place, key)
       const { number, pieces } = copy
-      const unsent = kept.filter(({ reason }) => reason === undefined)
+      const unsent = [...rows]
+        .map(([id, row]) => ({ id, ...row }))
+        .filter((row) => row.scope === place.scope && row.stream === place.stream)
+        .filter((row) => row.key === key && row.reason === undefined)
       return {
         pass: passOf(place.scope),
         number,
@@ -170,7 +173,10 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore & C
     },
     async begin(claim, whole, startsOver) {
       const copy = current(claim)
-      return copy ? add(copy, whole, startsOver ? "over" : []) : { answer: "stale" }
+      if (copy === undefined) return { answer: "stale" }
+      const answer = add(copy, whole, startsOver ? "over" : [])
+      if (answer.answer === "done") copy.used = uses += 1
+      return answer
     },
     async keep(claim, piece, instead = []) {
       const copy = current(claim)

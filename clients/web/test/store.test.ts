@@ -28,7 +28,11 @@ describe.each([
     expect(await store.put(claim, [sized("b", 1), sized("c", 4)])).toBe("full")
     expect((await store.read(page, "k")).kept).toHaveLength(1)
     expect(await store.put(claim, [sized("a", 6), sized("b", 4)])).toBe("done")
-    await store.settle(claim, { arrived: ["a", "a"], dropped: [], refused: [] })
+    await store.settle(claim, {
+      arrived: [{ id: "a" }, { id: "a" }],
+      dropped: [],
+      refused: [],
+    })
     expect(await store.put(claim, [sized("c", 7)])).toBe("full")
     expect(await store.put(claim, [sized("c", 6)])).toBe("done")
     await store.forget("ana")
@@ -65,7 +69,7 @@ describe.each([
     expect(await names()).toEqual(["one", "three"])
     expect(await store.put(claim, [sized("a", 8)])).toBe("done")
     expect(await names()).toEqual(["three"])
-    await store.settle(claim, { arrived: ["a"], dropped: [], refused: [] })
+    await store.settle(claim, { arrived: [{ id: "a" }], dropped: [], refused: [] })
     expect(await store.put(claim, [sized("b", 20)])).toBe("done")
     expect(await names()).toEqual([])
     expect(await store.put(claim, [sized("c", 1)])).toBe("full")
@@ -81,6 +85,21 @@ test("two windows and a restart share one database", async () => {
   await Promise.all([one.put(claim, [sized("a", 1)]), other.put(claim, [sized("b", 1)])])
   const found = await indexedDbOutboxStore({ factory }).read(page, "k")
   expect(found.kept.map(({ id }) => id).sort()).toEqual(["a", "b"])
+})
+
+test.each([
+  ["memory", () => memoryOutboxStore({ maxBytes: 12 })],
+  ["IndexedDB", () => indexedDbOutboxStore({ factory: new IDBFactory(), maxBytes: 12 })],
+])("a new copy counts as looked at in %s", async (_, made) => {
+  const store = made()
+  for (const stream of ["one", "two"]) {
+    const place = { scope: "ana", stream }
+    const { pass, number } = await store.look(place, "k")
+    await store.begin({ place, key: "k", pass, number }, sized(stream, 6), false)
+    if (stream === "one") await store.look(place, "k")
+  }
+  await store.put(claim, [sized("a", 1)])
+  expect((await store.copies()).map(({ stream }) => stream)).toEqual(["two"])
 })
 
 test("copies go when the disk itself is full", async () => {
@@ -104,6 +123,31 @@ test("copies go when the disk itself is full", async () => {
   } finally {
     IDBObjectStore.prototype.add = add
   }
+})
+
+test("a full disk clears what arrived, and opens a copy still", async () => {
+  const store = indexedDbOutboxStore({ factory: new IDBFactory() })
+  for (const stream of ["other", "page"]) {
+    const at = { place: { scope: "ana", stream }, key: "k", pass: 0, number: 0 }
+    await store.begin(at, sized(stream, 5), false)
+  }
+  await store.put(claim, [sized("a", 1)])
+  const { add, put } = IDBObjectStore.prototype
+  const full = () => {
+    throw new DOMException("no room", "QuotaExceededError")
+  }
+  try {
+    IDBObjectStore.prototype.put = full
+    expect((await store.look(page, "k")).pieces).toHaveLength(1)
+    IDBObjectStore.prototype.put = put
+    IDBObjectStore.prototype.add = full
+    const arrived = [{ id: "a" }]
+    expect(await store.settle(claim, { arrived, dropped: [], refused: [] })).toBe("done")
+  } finally {
+    Object.assign(IDBObjectStore.prototype, { add, put })
+  }
+  expect((await store.read(page, "k")).kept).toEqual([])
+  expect(await store.copies()).toEqual([])
 })
 
 test("a write that breaks halfway leaves nothing", async () => {

@@ -14,24 +14,25 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/local-copy.md"
   ]
-sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
+sourceRevision: "91cf3cad6cb2721506020ec4d41928c970a940a1"
 diagramLinks: {}
 model:
   spec: tla/LocalCopy.tla
   config: tla/LocalCopy.cfg
 modelCheck:
-  sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
+  sourceRevision: "91cf3cad6cb2721506020ec4d41928c970a940a1"
   checker: tlc-1.7.4
-  date: 2026-12-23T02:15:12.045Z
+  date: 2026-12-23T03:39:31.552Z
   config: tla/LocalCopy.cfg
-  modelDigest: 3870b01f3249db318cbac24231776827f8670b4c4683d2246b74cd2ed89c713c
-  states: 1083
+  modelDigest: ab517ba53f5e554c30204abb57bf7bbba997bf6b629e6fce5306ab065a291e09
+  states: 553
   held:
     - TypedStays
     - RefusedStaysGone
     - NoCopyNoPieces
     - CopyIsWhole
     - OnlyWhatTheServiceHas
+    - NothingFromBefore
   broke: []
   unchecked: []
 ---
@@ -59,6 +60,8 @@ Each window is in one of these states for each thing. The disk has the copy itse
 | There is no connection | The window shows the pieces and all unsent changes, and stays at Looked |
 | This window's change is answered | In one transaction it stops being unsent and becomes a piece |
 | It is answered before the whole thing was written | The window writes it together with that |
+| The copy was dropped or started over since the answer | The change stops being unsent and isn't added to the next copy |
+| The service's answer comes after a newer look or a refusal | Nothing happens. Only the answer to the newest look counts |
 | A change is refused for good | It was never in the copy |
 | The service refuses the person | The copy is deleted, and tried again until it is |
 | Another window was let in before that and writes after it | It has an older number, is refused, and has to look and ask again |
@@ -68,4 +71,4 @@ Each window is in one of these states for each thing. The disk has the copy itse
 | There is no room | Copies that were looked at longest ago go first. Unsent changes never do |
 | The scope is forgotten | Its copies go too |
 
-**Not covered here:** what a piece means, when to ask the service, and where the key comes from. See the [design](../design/local-copy.md).
+**Not covered here:** what a piece means, a service that lost something it had, when to ask the service, and where the key comes from. See the [design](../design/local-copy.md).
