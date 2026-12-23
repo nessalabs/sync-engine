@@ -35,7 +35,7 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
         )
       return { pass: passOf(scope), kept }
     },
-    async take(claim, from, ids): Promise<TakeAnswer> {
+    async take(claim, from, found): Promise<TakeAnswer> {
       if (isStale(claim)) return "forgotten"
       const { place, key, maker } = claim
       if (taken.has(maker)) return "taken"
@@ -48,8 +48,8 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
       )
       if (
         !isSame(
-          ids,
-          theirs.map(([id]) => id),
+          found,
+          theirs.map(([id, row]) => ({ ...row, id })),
         )
       )
         return "changed"

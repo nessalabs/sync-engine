@@ -93,7 +93,7 @@ export function indexedDbOutboxStore({
         rows.sort((one, other) => (one.order ?? 0) - (other.order ?? 0))
         return { pass, kept: rows.map(kept) }
       }),
-    take: (claim, from, ids) =>
+    take: (claim, from, found) =>
       claimed<TakeAnswer>(claim, async (use) => {
         const { scope, stream } = claim.place
         if (await isTaken(use(TAKEN), claim.maker)) return "taken"
@@ -102,13 +102,7 @@ export function indexedDbOutboxStore({
           changes.index(BY_PLACE).getAll([scope, stream, claim.key]),
         )
         const theirs = rows.filter(({ maker }) => from.includes(maker))
-        if (
-          !isSame(
-            ids,
-            theirs.map(({ id }) => id),
-          )
-        )
-          return "changed"
+        if (!isSame(found, theirs)) return "changed"
         for (const row of theirs)
           await answer(changes.put({ ...row, maker: claim.maker }))
         for (const maker of from) await answer(use(TAKEN).put({ maker, scope }))

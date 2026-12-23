@@ -51,7 +51,11 @@ const kept = new Set()
 const server = createServer(async (request, response) => {
   if (request.url === "/kept") {
     let body = ""
-    for await (const part of request) body += part
+    try {
+      for await (const part of request) body += part
+    } catch {
+      return // The browser was killed while it told.
+    }
     for (const name of JSON.parse(body)) kept.add(name)
     return response.end()
   }

@@ -10,7 +10,15 @@ const box = await all.open({ scope: "ana at home", stream: "page 7" })
 await box.unlock(lock) // yours: { key, seal, open }
 
 box.add(bytes)
-box.onChange(send)
+box.onChange(go)
+go() // for what was left by a window that is gone
+
+function go() {
+  const { aside, isKept } = box.view()
+  show(aside) // refused for good, each with its reason; box.dropAside(ids) once seen
+  warnBeforeClosing(!isKept)
+  void send()
+}
 
 async function send() {
   const batch = box.next(1024 * 1024)
@@ -24,6 +32,8 @@ async function send() {
   }
 }
 ```
+
+`next` hands out what is on disk. While `box.view().trouble` says why nothing can be put there, it hands out changes that aren't, so ask `isKept` whether something would survive.
 
 After a restart, `all.left()` names what still has something to send.
 

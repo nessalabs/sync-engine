@@ -1,4 +1,4 @@
-import type { Left, Place } from "../application/ports.ts"
+import type { Found, Left, Place } from "../application/ports.ts"
 
 interface Row extends Place {
   readonly key: string
@@ -22,8 +22,11 @@ export function leftOf(rows: Iterable<Row>): readonly Left[] {
   return [...left.values()]
 }
 
-/** Whether both name the same changes, in any order. */
-export function isSame(ids: readonly string[], others: readonly string[]): boolean {
-  const all = new Set(ids)
-  return all.size === others.length && others.every((id) => all.has(id))
+/** Whether both are the same changes with the same reasons, in any order. */
+export function isSame(some: readonly Found[], others: readonly Found[]): boolean {
+  const reasons = new Map(some.map(({ id, reason }) => [id, reason]))
+  return (
+    reasons.size === others.length &&
+    others.every(({ id, reason }) => reasons.has(id) && reasons.get(id) === reason)
+  )
 }

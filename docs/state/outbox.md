@@ -3,8 +3,8 @@ id: "outbox"
 title: "Keep unsent changes on the sender's disk"
 kind: "statechart"
 status: "implemented"
-summary: "A window writes each change to its own disk before it is sent, and
-  clears it only once it was answered. What a dead window left is taken over
+summary: "A window writes each change to its own disk before it is sent, or
+  says that it can't, and clears it only once it was answered. What a dead window left is taken over
   whole."
 parent: "sync"
 sources:

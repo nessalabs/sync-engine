@@ -35,6 +35,9 @@ export interface Sealed {
   readonly reason?: string
 }
 
+/** What was found under an id. */
+export type Found = Pick<Sealed, "id" | "reason">
+
 export interface Kept extends Sealed {
   readonly maker: string
 }
@@ -74,10 +77,14 @@ export interface OutboxStore {
   ): Promise<{ readonly pass: number; readonly kept: readonly Kept[] }>
   /**
    * Gives all changes of the makers `from` in the claim's place and under its key to the
-   * claim's maker, when those are exactly `ids`. Their order stays. From then on `from`
+   * claim's maker, when those are exactly `found`, reasons included. Their order stays. From then on `from`
    * are taken: they can't put or take anything.
    */
-  take(claim: Claim, from: readonly string[], ids: readonly string[]): Promise<TakeAnswer>
+  take(
+    claim: Claim,
+    from: readonly string[],
+    found: readonly Found[],
+  ): Promise<TakeAnswer>
   /** Puts new changes after all others. An id that is there already is passed over. */
   put(claim: Claim, changes: readonly Sealed[]): Promise<StoreAnswer>
   /**

@@ -287,9 +287,9 @@ class OpenOutbox implements Outbox {
         left.push(reason === undefined ? { id, bytes } : { id, bytes, reason })
       }
       if (left.length > 0) {
-        const ids = found.filter(({ maker }) => from.has(maker)).map(({ id }) => id)
+        const all = found.filter(({ maker }) => from.has(maker))
         const claim = this.#claim(lock)
-        const answer = await store.take(claim, [...from], ids)
+        const answer = await store.take(claim, [...from], all)
         if (answer === "forgotten") return nothing
         if (answer === "taken") await this.#renew(claim.maker)
         if (answer !== "done") continue
