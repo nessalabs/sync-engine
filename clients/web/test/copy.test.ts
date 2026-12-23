@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { copies, MOST_PIECES } from "../src/index.ts"
+import { copies, MOST_PIECES, type Shown } from "../src/index.ts"
 import {
   bytes,
   Computer,
@@ -46,18 +46,47 @@ class Host {
     readonly server: Server,
   ) {}
 
-  async look(): Promise<void> {
-    this.isIn = false
-    const { pieces, unsent } = await this.window.copy.look()
+  /** What the newest look returned, and answers of the service that are on their way. */
+  looked: Shown = { pieces: undefined, unsent: [] }
+  readonly replies: (() => void)[] = []
+  isAsking = false
+  /** Which copy it knew when a word was answered. */
+  readonly answers = new Map<string, number | undefined>()
+
+  #looks = 0
+
+  /** Answers whether no other look came after it. Only the newest may ask. */
+  async look(): Promise<boolean> {
+    this.isIn = this.isAsking = false
+    this.has = new Set()
+    this.#looks += 1
+    const nth = this.#looks
+    const looked = await this.window.copy.look()
+    if (nth !== this.#looks) return false
+    this.looked = looked
+    const { pieces, unsent } = this.looked
     const all = [...(pieces ?? []), ...unsent.map((one) => one.bytes)]
     this.shown = pieces && new Set(all.flatMap(words))
+    return true
+  }
+
+  /** Asks the service, whose answer comes when somebody takes it from `replies`. */
+  ask(startsOver = false): void {
+    const [whole, { looked }] = [[...this.server.log], this]
+    this.isAsking = true
+    this.replies.push(() => {
+      if (looked === this.looked) {
+        for (const word of whole) this.has.add(word)
+        this.isIn = true
+      }
+      this.window.copy.letIn(looked, packed(whole), { startsOver })
+    })
   }
 
   async join(startsOver = false): Promise<void> {
     if (!this.server.isOpen) return await this.window.copy.shutOut()
-    this.has = new Set(this.server.log)
-    this.isIn = true
-    this.window.copy.letIn(packed(this.has), { startsOver })
+    this.ask(startsOver)
+    this.replies.pop()!()
   }
 
   type(word: string): void {
@@ -65,7 +94,8 @@ class Host {
   }
 
   send(): void {
-    if (!this.isIn || !this.server.isOpen) return
+    if (!this.isIn && !this.isAsking) return
+    if (!this.server.isOpen) return
     const { box, copy } = this.window
     const batch = box.next(1)
     if (batch === undefined) return
@@ -73,7 +103,13 @@ class Host {
       this.server.log.add(word)
       this.has.add(word)
     }
-    copy.arrived(box.answered(batch))
+    box.answered(batch, {
+      arrived: (changes) => {
+        const number = copy.arrived(changes)
+        for (const word of changes.flatMap(words)) this.answers.set(word, number)
+        return number
+      },
+    })
   }
 
   /** Sends the next change, which the service refuses, and answers what that was. */
@@ -92,7 +128,8 @@ class Host {
   }
 
   hear(): void {
-    if (!this.isIn || !this.server.isOpen) return
+    if (!this.isIn && !this.isAsking) return
+    if (!this.server.isOpen) return
     const news = [...this.server.log].filter((word) => !this.has.has(word))
     if (news.length === 0) return
     for (const word of news) this.has.add(word)
@@ -232,7 +269,7 @@ test("losing access deletes the copy, and no window brings it back", async () =>
   await one.window.copy.shutOut()
   other.window.copy.heard(bytes("secret"))
   await quiet(one.window, other.window)
-  other.window.copy.letIn(bytes("secret"))
+  other.window.copy.letIn(other.looked, bytes("secret"))
   await quiet(one.window, other.window)
   expect(await onDisk(computer)).toMatchObject({ isThere: false, copy: new Set() })
   expect(other.window.copy.view()).toEqual({ isStale: true, isWhole: false })
@@ -250,9 +287,83 @@ test("a refusal during a look wins", async () => {
   const looking = host.window.copy.look()
   await host.window.copy.shutOut()
   expect((await looking).pieces).toBeUndefined()
-  host.window.copy.letIn(bytes("secret"))
+  host.window.copy.letIn(host.looked, bytes("secret"))
   await quiet(host.window)
   expect((await onDisk(computer)).isThere).toBe(false)
+})
+
+test("an answer from before a refusal is too late", async () => {
+  const [computer, server] = [new Computer(), new Server("secret")]
+  const host = await joined(computer, server)
+  await host.look()
+  host.ask()
+  server.turns()
+  await host.window.copy.shutOut()
+  await host.look()
+  host.replies.pop()!()
+  await quiet(host.window)
+  expect(host.window.copy.view().isWhole).toBe(false)
+  expect((await onDisk(computer)).isThere).toBe(false)
+})
+
+test("a second refusal deletes what came after the first", async () => {
+  const [computer, server] = [new Computer(), new Server("secret")]
+  const [host, other] = [await joined(computer, server), await looked(computer, server)]
+  const drop = computer.store.drop.bind(computer.store)
+  let goOn = () => {}
+  computer.store.drop = async (place, key) => {
+    await drop(place, key)
+    computer.store.drop = drop
+    await new Promise<void>((go) => (goOn = go))
+  }
+  const first = host.window.copy.shutOut()
+  await settle()
+  await other.look()
+  await other.join()
+  await quiet(other.window)
+  expect((await onDisk(computer)).isThere).toBe(true)
+  const second = host.window.copy.shutOut()
+  goOn()
+  await Promise.all([first, second])
+  expect((await onDisk(computer)).isThere).toBe(false)
+})
+
+test("what arrives while the service is asked is in the copy too", async () => {
+  const [computer, server] = [new Computer(), new Server("old")]
+  const host = await looked(computer, server)
+  host.type("mine")
+  await settle()
+  host.ask()
+  host.send()
+  server.log.add("theirs")
+  host.hear()
+  await quiet(host.window)
+  expect((await onDisk(computer)).unsent.size).toBe(0)
+  host.replies.pop()!()
+  await quiet(host.window)
+  expect((await onDisk(computer)).copy).toEqual(new Set(["old", "mine", "theirs"]))
+})
+
+test("what arrived for a copy that was replaced isn't in the new one", async () => {
+  const [computer, server] = [new Computer(), new Server("old")]
+  const [host, other] = [await joined(computer, server), await joined(computer, server)]
+  host.type("mine")
+  await quiet(host.window)
+  const settles = computer.store.settle.bind(computer.store)
+  computer.store.settle = async () => {
+    throw new Error("the disk failed")
+  }
+  host.send()
+  await settle()
+  await other.look()
+  other.window.copy.letIn(other.looked, packed(["new"]), { startsOver: true })
+  await quiet(other.window)
+  computer.store.settle = settles
+  await quiet(host.window)
+  expect(await onDisk(computer)).toMatchObject({
+    copy: new Set(["new"]),
+    unsent: new Set(),
+  })
 })
 
 test("the copy is deleted however often the disk fails first", async () => {
@@ -275,8 +386,8 @@ test("starting over leaves nothing of the old copy", async () => {
   const [computer, server] = [new Computer(), new Server("old")]
   const host = await joined(computer, server)
   const other = await joined(computer, server)
-  await host.window.copy.look()
-  host.window.copy.letIn(packed(["new"]), { startsOver: true })
+  await host.look()
+  host.window.copy.letIn(host.looked, packed(["new"]), { startsOver: true })
   await quiet(host.window)
   other.window.copy.heard(bytes("old"))
   await quiet(other.window)
@@ -287,10 +398,10 @@ test("starting over leaves nothing of the old copy", async () => {
 test("being let in twice adds, and starting over then needs another look", async () => {
   const [computer, server] = [new Computer(), new Server("old")]
   const host = await joined(computer, server)
-  host.window.copy.letIn(bytes("more"))
+  host.window.copy.letIn(host.looked, bytes("more"))
   await quiet(host.window)
   expect((await onDisk(computer)).copy).toEqual(new Set(["old", "more"]))
-  host.window.copy.letIn(bytes("new"), { startsOver: true })
+  host.window.copy.letIn(host.looked, bytes("new"), { startsOver: true })
   await quiet(host.window)
   expect(host.window.copy.view().isStale).toBe(true)
   expect((await onDisk(computer)).copy).toEqual(new Set(["old", "more"]))
@@ -312,8 +423,9 @@ test("a copy that can't be opened is replaced, not shown", async () => {
       text(sealed) === "?" ? undefined : await whole.open(sealed, page, ""),
   }
   const copy = copies({ store: window.disk }).open(page, strict, merge)
-  expect((await copy.look()).pieces).toBeUndefined()
-  copy.letIn(packed(["all"]))
+  const shown = await copy.look()
+  expect(shown.pieces).toBeUndefined()
+  copy.letIn(shown, packed(["all"]))
   expect(await copy.close()).toBe(true)
   expect(await onDisk(computer)).toMatchObject({ count: 1, copy: new Set(["all"]) })
 })
@@ -364,9 +476,23 @@ test("a listener hears when the copy is whole, and can throw", async () => {
 test("every copy is named, and can be dropped without a window", async () => {
   const [computer, server] = [new Computer(), new Server("all")]
   const host = await joined(computer, server)
-  const all = copies({ store: computer.store })
+  const errors: unknown[] = []
+  const all = copies({
+    store: computer.store,
+    after: (_, then) => {
+      queueMicrotask(then)
+      return () => {}
+    },
+    onError: (error) => errors.push(error),
+  })
   expect(await all.all()).toEqual([{ ...page, key: "k" }])
+  const drop = computer.store.drop.bind(computer.store)
+  computer.store.drop = async () => {
+    computer.store.drop = drop
+    throw new Error("the disk failed")
+  }
   await all.drop(page, "k")
+  expect(errors).toHaveLength(1)
   expect(await all.all()).toEqual([])
   host.window.copy.heard(bytes("more"))
   await quiet(host.window)
@@ -438,15 +564,20 @@ class Watch {
   ) {}
 
   async holds(): Promise<void> {
+    const { dropped } = this
     const { number, isThere, copy, unsent } = await onDisk(this.computer)
     if (!isThere) return expect([...copy]).toEqual([])
     const all = new Set([...copy, ...unsent])
-    expect(this.joined, "a copy that nobody may have").toBeGreaterThan(this.dropped)
+    expect(this.joined, "a copy that nobody may have").toBeGreaterThan(dropped)
     const wrong = [...copy].filter((word) => !this.server.log.has(word))
     expect(wrong, "the service doesn't have it").toEqual([])
     if (this.#before.number === number) {
       const lost = [...this.#before.all].filter((word) => !all.has(word))
-      expect(lost.filter((word) => !this.refused.has(word))).toEqual([])
+      // A window that knew an earlier copy has to be let in again to add to this one.
+      const isLate = (word: string) =>
+        this.hosts.some(({ answers }) => (answers.get(word) ?? number) !== number)
+      const isWrong = (word: string) => !this.refused.has(word) && !isLate(word)
+      expect(lost.filter(isWrong)).toEqual([])
     }
     this.#before = { number, all }
     await settle()
@@ -476,16 +607,25 @@ test(`anything in any order, ${seeds} times`, { timeout: seeds * 100 }, async ()
     let count = 0
     const shutsOut = async (host: Host) => {
       const { turn } = server
-      host.isIn = false
+      host.isIn = host.isAsking = false
       await host.window.copy.shutOut()
       watch.dropped = Math.max(watch.dropped, turn)
     }
     const joins = async (host: Host, startsOver = false) => {
-      await host.look().catch(() => host.window.kill())
-      if (host.window.isDead) return
+      const isNewest = await host.look().catch(() => host.window.kill())
+      if (!isNewest || host.window.isDead) return
       if (!server.isOpen) return await shutsOut(host)
-      watch.joined = server.turn
-      await host.join(startsOver)
+      if (below(2) === 0) {
+        watch.joined = server.turn
+        return await host.join(startsOver)
+      }
+      const { turn } = server
+      host.ask(startsOver)
+      const reply = host.replies.pop()!
+      host.replies.push(() => {
+        if (!host.window.isDead) watch.joined = Math.max(watch.joined, turn)
+        reply()
+      })
     }
     const opens = async () => {
       const breaks = new Map<number, Break>()
@@ -512,6 +652,8 @@ test(`anything in any order, ${seeds} times`, { timeout: seeds * 100 }, async ()
       },
       (host) => host.hear(),
       (host) => host.hear(),
+      (host) => host.replies.splice(below(host.replies.length), 1)[0]?.(),
+      (host) => host.replies.splice(below(host.replies.length), 1)[0]?.(),
       (host) => host.window.tick(),
       (host) => host.window.tick(),
       (host) => host.window.kill(),

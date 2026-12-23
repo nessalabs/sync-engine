@@ -104,7 +104,7 @@ async function checkChanges(store: OutboxStore): Promise<void> {
   same(await store.settle(first, nothing), "done", "let anybody settle")
 
   const settled = store.settle(taker, {
-    arrived: ["a"],
+    arrived: [{ id: "a" }],
     dropped: ["gone"],
     refused: [
       { id: "b", reason: "large" },
@@ -189,13 +189,17 @@ async function checkCopies(store: OutboxStore & CopyStore): Promise<void> {
   await has(undefined, "start without a copy")
   await answers(store.keep(old, sealed("p0")), "stale", "add nothing to no copy")
   await store.put(maker, [sealed("a", 1), sealed("b", 2), sealed("c", 3)])
-  await store.settle(maker, { ...nothing, arrived: ["a"] })
+  await store.settle(maker, { ...nothing, arrived: [{ id: "a" }] })
   await has(undefined, "make no copy of what arrived")
 
   const begun = await store.begin(old, sealed("p1", 4), false)
   same(begun, { answer: "done", number, pieces: 1 }, "begin a copy")
   const refused = [{ id: "c", reason: "large" }]
-  await store.settle(maker, { arrived: ["b"], dropped: ["x"], refused })
+  await store.settle(maker, {
+    arrived: [{ id: "b", copy: number }],
+    dropped: ["x"],
+    refused,
+  })
   await has(["b", "p1"], "make what arrived a piece")
   const { pieces = [] } = await store.look(place, "k")
   const bytes = pieces.map((one) => Array.from(one.sealed)).sort()
@@ -230,11 +234,15 @@ async function checkCopies(store: OutboxStore & CopyStore): Promise<void> {
   must(next.answer === "done" && next.number !== number, "number a copy started over")
   await has(["p5"], "leave nothing when it starts over")
   await answers(store.keep(old, sealed("p6")), "stale", "refuse the number before that")
+  await store.put(maker, [sealed("f"), sealed("g")])
+  const arrived = [{ id: "f", copy: number }, { id: "g" }]
+  await store.settle(maker, { ...nothing, arrived })
+  await has(["g", "p5"], "add nothing that arrived for an earlier copy")
   await answers(store.begin(old, sealed("p6"), true), "stale", "refuse to begin with it")
 
   const dropped: CopyClaim = (await found()).claim
   await store.drop(place, "never there")
-  await has(["p5"], "leave a copy under another key alone")
+  await has(["g", "p5"], "leave a copy under another key alone")
   await store.drop(place, "k")
   await has(undefined, "drop a copy")
   await answers(store.keep(dropped, sealed("p7")), "stale", "refuse to add after a drop")
@@ -244,7 +252,7 @@ async function checkCopies(store: OutboxStore & CopyStore): Promise<void> {
     "refuse to begin after a drop",
   )
   await waits("drop no unsent change")
-  await store.settle(maker, { ...nothing, arrived: ["e"] })
+  await store.settle(maker, { ...nothing, arrived: [{ id: "e" }] })
   await has(undefined, "make no piece without a copy")
 
   const last = (await found()).claim

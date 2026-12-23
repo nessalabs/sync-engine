@@ -283,15 +283,15 @@
     "owner": "local-copy",
     "name": "delete-an-answered-change",
     "rule": "TypedStays",
-    "from": "IF disk.has THEN {[ids |-> {id}, met |-> Own]} ELSE {}",
-    "to": "{}"
+    "from": "THEN {[ids |-> {way[w].id}, met |-> Own]} ELSE {}",
+    "to": "THEN {} ELSE {}"
   },
   {
     "owner": "local-copy",
     "name": "leave-an-answer-to-a-copy-that-is-not-there",
     "rule": "CopyIsWhole",
-    "from": "IF done[w] /\\ id \\in disk.unsent THEN {} ELSE {id}",
-    "to": "{}"
+    "from": "Answers(w, id) == {id}",
+    "to": "Answers(w, id) == {}"
   },
   {
     "owner": "local-copy",
@@ -299,5 +299,12 @@
     "rule": "OnlyWhatTheServiceHas",
     "from": "Given(w) == log",
     "to": "Given(w) == log \\cup disk.unsent"
+  },
+  {
+    "owner": "local-copy",
+    "name": "begin-without-the-whole-thing",
+    "rule": "CopyIsWhole",
+    "from": "Owed(w) == reply[w].ids",
+    "to": "Owed(w) == {}"
   }
 ]

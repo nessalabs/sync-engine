@@ -28,7 +28,11 @@ describe.each([
     expect(await store.put(claim, [sized("b", 1), sized("c", 4)])).toBe("full")
     expect((await store.read(page, "k")).kept).toHaveLength(1)
     expect(await store.put(claim, [sized("a", 6), sized("b", 4)])).toBe("done")
-    await store.settle(claim, { arrived: ["a", "a"], dropped: [], refused: [] })
+    await store.settle(claim, {
+      arrived: [{ id: "a" }, { id: "a" }],
+      dropped: [],
+      refused: [],
+    })
     expect(await store.put(claim, [sized("c", 7)])).toBe("full")
     expect(await store.put(claim, [sized("c", 6)])).toBe("done")
     await store.forget("ana")
@@ -65,7 +69,7 @@ describe.each([
     expect(await names()).toEqual(["one", "three"])
     expect(await store.put(claim, [sized("a", 8)])).toBe("done")
     expect(await names()).toEqual(["three"])
-    await store.settle(claim, { arrived: ["a"], dropped: [], refused: [] })
+    await store.settle(claim, { arrived: [{ id: "a" }], dropped: [], refused: [] })
     expect(await store.put(claim, [sized("b", 20)])).toBe("done")
     expect(await names()).toEqual([])
     expect(await store.put(claim, [sized("c", 1)])).toBe("full")
@@ -81,6 +85,21 @@ test("two windows and a restart share one database", async () => {
   await Promise.all([one.put(claim, [sized("a", 1)]), other.put(claim, [sized("b", 1)])])
   const found = await indexedDbOutboxStore({ factory }).read(page, "k")
   expect(found.kept.map(({ id }) => id).sort()).toEqual(["a", "b"])
+})
+
+test.each([
+  ["memory", () => memoryOutboxStore({ maxBytes: 12 })],
+  ["IndexedDB", () => indexedDbOutboxStore({ factory: new IDBFactory(), maxBytes: 12 })],
+])("a new copy counts as looked at in %s", async (_, made) => {
+  const store = made()
+  for (const stream of ["one", "two"]) {
+    const place = { scope: "ana", stream }
+    const { pass, number } = await store.look(place, "k")
+    await store.begin({ place, key: "k", pass, number }, sized(stream, 6), false)
+    if (stream === "one") await store.look(place, "k")
+  }
+  await store.put(claim, [sized("a", 1)])
+  expect((await store.copies()).map(({ stream }) => stream)).toEqual(["two"])
 })
 
 test("copies go when the disk itself is full", async () => {

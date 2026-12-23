@@ -14,11 +14,11 @@ export interface Copy {
   readonly number: number
   /** What the service has and this window still has to write. The whole thing goes first. */
   readonly owed: readonly Uint8Array[]
-  /** Whether the whole thing was written. From then on the disk keeps answered changes. */
+  /** Whether the whole thing was written. */
   readonly isWritten: boolean
   /** Whether what is on disk is wrong, and has to go when the whole thing is written. */
   readonly startsOver: boolean
-  /** How many pieces there are, as far as this window knows. */
+  /** How many pieces there were when the disk last said. */
   readonly pieces: number
   /** Whether the whole thing was just added to what was there, which mostly is the same. */
   readonly isDouble: boolean
@@ -30,13 +30,6 @@ export interface Looked {
   readonly pieces: number
   /** Some of it can't be opened. */
   readonly startsOver: boolean
-}
-
-/** A change that the service has now. */
-export interface Answered {
-  readonly bytes: Uint8Array
-  /** Whether it was on disk, where it becomes a piece if there is a copy. */
-  readonly isOnDisk: boolean
 }
 
 export type CopyStep =
@@ -75,34 +68,23 @@ export function lookedAt(found: Looked): Copy {
  * have written something of the old thing since.
  */
 export function letIn(copy: Copy, whole: Uint8Array, startsOver: boolean): Copy {
-  if (copy.stage === "in") return startsOver ? stale(copy) : heard(copy, whole)
-  if (copy.stage !== "looked") return copy
+  if (copy.stage === "in" && startsOver) return stale(copy)
+  if (copy.stage !== "looked") return heard(copy, whole)
   return {
     ...copy,
     stage: "in",
-    owed: [whole],
+    owed: [whole, ...copy.owed],
     startsOver: copy.startsOver || startsOver,
   }
 }
 
-/** Something new that the service has. */
-export function heard(copy: Copy, bytes: Uint8Array): Copy {
-  return copy.stage === "in" ? { ...copy, owed: [...copy.owed, bytes] } : copy
-}
-
 /**
- * This window's own changes were answered. The disk makes a piece of each that it has, but
- * only where it knows of a copy, so until the whole thing is written they go with it.
+ * Something that the service has. It can come before the window is let in, and the whole
+ * thing may be older than it.
  */
-export function arrived(copy: Copy, changes: readonly Answered[]): Copy {
-  if (copy.stage !== "in") return copy
-  const isPiece = ({ isOnDisk }: Answered) => copy.isWritten && isOnDisk
-  const owed = changes.filter((change) => !isPiece(change)).map(({ bytes }) => bytes)
-  return {
-    ...copy,
-    pieces: copy.pieces + changes.filter(isPiece).length,
-    owed: [...copy.owed, ...owed],
-  }
+export function heard(copy: Copy, bytes: Uint8Array): Copy {
+  if (copy.stage !== "looked" && copy.stage !== "in") return copy
+  return { ...copy, owed: [...copy.owed, bytes] }
 }
 
 /** What the copy on disk lacks. With more than `mostPieces` they are put together. */

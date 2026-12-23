@@ -229,12 +229,13 @@ export function indexedDbOutboxStore({
         const changes = use(CHANGES)
         const copy = await copyOf(use, claim.place, claim.key)
         let bytes = copy.bytes
-        for (const id of [...arrived, ...dropped]) {
+        const gone = [...arrived, ...dropped.map((id) => ({ id, copy: -1 }))]
+        for (const { id, copy: number = copy.number } of gone) {
           const row = await rowOf(changes, id)
           if (row?.order === undefined) continue
           await answer(changes.delete(row.order))
           const { scope, stream, key, sealed } = row
-          if (copy.isThere && !dropped.includes(id)) {
+          if (copy.isThere && number === copy.number) {
             await answer(use(PIECES).add({ id, scope, stream, key, sealed }))
             bytes += sealed.length
           } else await counted(use, -sealed.length)

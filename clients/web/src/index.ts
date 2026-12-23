@@ -3,9 +3,9 @@
  * and a sealed copy of what they had open, to show without a connection.
  * Bytes only: what they mean, how they are sent and how they are sealed is the host's.
  */
-export type { Answered } from "./model/copy.ts"
 export type { Aside, Batch, Change, Trouble } from "./model/queue.ts"
 export type {
+  ArrivedChange,
   Claim,
   CopyAnswer,
   CopyAt,

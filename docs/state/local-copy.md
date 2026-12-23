@@ -59,6 +59,8 @@ Each window is in one of these states for each thing. The disk has the copy itse
 | There is no connection | The window shows the pieces and all unsent changes, and stays at Looked |
 | This window's change is answered | In one transaction it stops being unsent and becomes a piece |
 | It is answered before the whole thing was written | The window writes it together with that |
+| The copy was dropped or started over since the answer | The change stops being unsent and isn't added to the next copy |
+| The service's answer comes after a newer look or a refusal | Nothing happens. Only the answer to the newest look counts |
 | A change is refused for good | It was never in the copy |
 | The service refuses the person | The copy is deleted, and tried again until it is |
 | Another window was let in before that and writes after it | It has an older number, is refused, and has to look and ask again |
@@ -68,4 +70,4 @@ Each window is in one of these states for each thing. The disk has the copy itse
 | There is no room | Copies that were looked at longest ago go first. Unsent changes never do |
 | The scope is forgotten | Its copies go too |
 
-**Not covered here:** what a piece means, when to ask the service, and where the key comes from. See the [design](../design/local-copy.md).
+**Not covered here:** what a piece means, a service that lost something it had, when to ask the service, and where the key comes from. See the [design](../design/local-copy.md).

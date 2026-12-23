@@ -269,6 +269,7 @@
     "rule": "RefusedStaysGone",
     "bounds": {
       "Windows": "{1, 2}",
+      "MaxTurns": 2,
       "Late": "TRUE"
     },
     "from": "IsCurrent(o) == o.cur",
@@ -280,10 +281,21 @@
     "rule": "RefusedStaysGone",
     "bounds": {
       "Windows": "{1, 2}",
+      "MaxTurns": 2,
       "Late": "TRUE"
     },
     "from": "NumberBeforeAsking(w) == cur[w]",
     "to": "NumberBeforeAsking(w) == TRUE"
+  },
+  {
+    "owner": "local-copy",
+    "name": "take-an-answer-to-an-older-look",
+    "rule": "RefusedStaysGone",
+    "bounds": {
+      "MaxTurns": 2
+    },
+    "from": "IsMine(w) == reply[w].mine",
+    "to": "IsMine(w) == TRUE"
   },
   {
     "owner": "local-copy",
@@ -299,13 +311,14 @@
   },
   {
     "owner": "local-copy",
-    "name": "begin-without-the-whole-thing",
-    "rule": "CopyIsWhole",
+    "name": "add-an-answer-to-the-next-copy",
+    "rule": "NothingFromBefore",
     "bounds": {
       "Windows": "{1, 2}",
-      "MaxTurns": 0
+      "MaxTurns": 0,
+      "MaxClears": 1
     },
-    "from": "Given(w) == log",
-    "to": "Given(w) == {}"
+    "from": "SameCopy(w) == way[w].cur",
+    "to": "SameCopy(w) == TRUE"
   }
 ]

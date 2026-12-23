@@ -59,14 +59,14 @@ globalThis.shown = async () => {
 globalThis.keep = async (name) => {
   const mine = await all.open(doc)
   await mine.unlock(lock)
-  await copy.look()
+  const looked = await copy.look()
   const has = new Set()
-  copy.letIn(packed([]))
+  copy.letIn(looked, packed([]))
   for (let count = 0; ; count += 1) {
     mine.add(packed([name + ":" + count]))
     const batch = count % 3 ? mine.next(1e9) : undefined
     for (const { bytes } of batch?.changes ?? []) has.add(text(bytes))
-    if (batch) copy.arrived(mine.answered(batch))
+    if (batch) mine.answered(batch, copy)
     if (count % 7 === 0) {
       has.add(name + ":heard" + count)
       copy.heard(packed([name + ":heard" + count]))
@@ -172,6 +172,7 @@ try {
     if (!(await window.evaluate(() => globalThis.clear()))) throw new Error("not cleared")
     await second.context.close()
   }
+  if (copied === 0) throw new Error("no copy was ever whole")
   console.log(JSON.stringify({ ok: true, rounds, checked, copied }))
 } finally {
   kill()
