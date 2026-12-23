@@ -14,15 +14,15 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/local-copy.md"
   ]
-sourceRevision: "782fb8fb96e430179e6d925a47c856bb068fc484"
+sourceRevision: "91cf3cad6cb2721506020ec4d41928c970a940a1"
 diagramLinks: {}
 model:
   spec: tla/LocalCopy.tla
   config: tla/LocalCopy.cfg
 modelCheck:
-  sourceRevision: "782fb8fb96e430179e6d925a47c856bb068fc484"
+  sourceRevision: "91cf3cad6cb2721506020ec4d41928c970a940a1"
   checker: tlc-1.7.4
-  date: 2026-12-23T02:56:37.045Z
+  date: 2026-12-23T03:39:31.552Z
   config: tla/LocalCopy.cfg
   modelDigest: ab517ba53f5e554c30204abb57bf7bbba997bf6b629e6fce5306ab065a291e09
   states: 553
