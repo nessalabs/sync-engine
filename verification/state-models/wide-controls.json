@@ -229,7 +229,7 @@
     "bounds": {
       "Windows": "{1, 2, 3}"
     },
-    "from": "MayPut(w) == \\A id \\in write[w].holds : \\E r \\in Rows : r.id = id /\\ r.by = w",
+    "from": "MayPut(w) == w \\notin fenced",
     "to": "MayPut(w) == TRUE"
   },
   {
@@ -239,8 +239,8 @@
     "bounds": {
       "Windows": "{1, 2, 3}"
     },
-    "from": "MayTake(w, v) == By(Rows, v) = By(Ids(seen[w]), v)",
-    "to": "MayTake(w, v) == TRUE"
+    "from": "MayTake(w) == \\A v \\in {r.by : r \\in Ids(seen[w])} : By(Rows, v) = By(Ids(seen[w]), v)",
+    "to": "MayTake(w) == TRUE"
   },
   {
     "owner": "outbox",
@@ -251,5 +251,15 @@
     },
     "from": "IsCurrent(w) == pass[w] = epoch",
     "to": "IsCurrent(w) == TRUE"
+  },
+  {
+    "owner": "outbox",
+    "name": "put-a-later-takeover-before-an-earlier-one",
+    "rule": "InOrder",
+    "bounds": {
+      "Blind": "TRUE"
+    },
+    "from": "Place(w) == Max(taken[w], out[w])",
+    "to": "Place(w) == out[w]"
   }
 ]

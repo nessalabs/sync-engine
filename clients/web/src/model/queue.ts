@@ -22,7 +22,10 @@ export interface Batch {
  */
 export type Trouble = "locked" | "full" | "failed"
 
-/** What is on disk under each id: a refusal's reason, or undefined while it waits. */
+/**
+ * What was put on disk under each id: a refusal's reason, or undefined while it waits.
+ * Another window may have taken it, and clears it only when it arrived or was dropped.
+ */
 type Disk = ReadonlyMap<string, string | undefined>
 
 /** What to do to the disk next. */
@@ -41,6 +44,8 @@ export interface Queue {
   readonly aside: readonly Aside[]
   /** The changes at the front that are out. */
   readonly out?: Batch
+  /** Up to the last one that was taken over. What is taken over later goes after these. */
+  readonly taken: number
   readonly trouble?: Trouble
   readonly isForgotten: boolean
   readonly batches: number
@@ -50,6 +55,7 @@ export interface Queue {
 export const lockedQueue: Queue = {
   unsent: [],
   aside: [],
+  taken: 0,
   trouble: "locked",
   isForgotten: false,
   batches: 0,
@@ -67,24 +73,23 @@ export function unlocked(queue: Queue): Queue {
 }
 
 /**
- * Takes over what a window that is gone left on disk. It goes before what isn't out
- * yet, since what is made from now on may build on it.
+ * Takes over what windows that are gone left on disk, in the order it is there. It goes
+ * before this window's own changes, which are newer, unless they are out. It goes after
+ * what was taken over earlier, since a window that isn't really gone may have made both.
  */
 export function tookOver(queue: Queue, left: readonly (Change | Aside)[]): Queue {
   if (queue.isForgotten) return queue
   const held = new Set([...queue.unsent, ...queue.aside].map(({ id }) => id))
   const news = left.filter(({ id }) => !queue.disk.has(id) && !held.has(id))
-  const count = queue.out?.changes.length ?? 0
+  const at = Math.max(queue.taken, queue.out?.changes.length ?? 0)
+  const unsent = news.filter((change) => !isAside(change))
   const disk = new Map(queue.disk)
   for (const change of left) disk.set(change.id, reasonOf(change))
   return {
     ...queue,
     disk,
-    unsent: [
-      ...queue.unsent.slice(0, count),
-      ...news.filter((change) => !isAside(change)),
-      ...queue.unsent.slice(count),
-    ],
+    taken: unsent.length > 0 ? at + unsent.length : queue.taken,
+    unsent: [...queue.unsent.slice(0, at), ...unsent, ...queue.unsent.slice(at)],
     aside: [...queue.aside, ...news.filter(isAside)],
   }
 }
@@ -111,8 +116,7 @@ export function handedOut(queue: Queue, maxBytes: number): readonly [Queue, Batc
 /** The receiver has the batch. */
 export function answered(queue: Queue, batch: Batch): Queue {
   if (queue.out?.number !== batch.number) return queue
-  const unsent = queue.unsent.slice(queue.out.changes.length)
-  return { ...without(queue, "out"), unsent }
+  return withoutFirst(queue, queue.out.changes.length)
 }
 
 /** Nobody knows whether the receiver has the batch. It goes out again. */
@@ -134,8 +138,7 @@ export function refused(
   const count = andLater ? queue.unsent.length : queue.out.changes.length
   const aside = queue.unsent.slice(0, count).map((change) => ({ ...change, reason }))
   return {
-    ...without(queue, "out"),
-    unsent: queue.unsent.slice(count),
+    ...withoutFirst(queue, count),
     aside: [...queue.aside, ...aside],
   }
 }
@@ -144,7 +147,10 @@ export function refused(
 export function givenUp(queue: Queue, reason: string): Queue {
   if (queue.unsent.length === 0) return queue
   const aside = queue.unsent.map((change) => ({ ...change, reason }))
-  return { ...without(queue, "out"), unsent: [], aside: [...queue.aside, ...aside] }
+  return {
+    ...withoutFirst(queue, queue.unsent.length),
+    aside: [...queue.aside, ...aside],
+  }
 }
 
 /** The person has seen these refused changes. */
@@ -154,8 +160,8 @@ export function dropped(queue: Queue, ids: readonly string[]): Queue {
 
 /** Everything of this scope was deleted. Nothing is kept or handed out any more. */
 export function forgotten(queue: Queue): Queue {
-  const rest = without(without(queue, "out"), "trouble")
-  return { ...rest, unsent: [], aside: [], disk: new Map(), isForgotten: true }
+  const rest = without(withoutFirst(queue, queue.unsent.length), "trouble")
+  return { ...rest, aside: [], disk: new Map(), isForgotten: true }
 }
 
 /**
@@ -190,19 +196,6 @@ export function written(queue: Queue, step: DiskStep): Queue {
   return { ...without(queue, "trouble"), disk }
 }
 
-/**
- * Another window counted this one as gone and took what it had on disk. It happens only
- * where windows can't see each other. Both send it, and this one writes its own again.
- */
-export function tookFrom(queue: Queue): Queue {
-  return { ...queue, disk: new Map() }
-}
-
-/** A change that is known to be on disk. */
-export function onDisk(queue: Queue): string | undefined {
-  return queue.disk.keys().next().value
-}
-
 /** The disk didn't do the step. Changes may go out without it. */
 export function notWritten(queue: Queue, trouble: "full" | "failed"): Queue {
   return queue.isForgotten ? queue : { ...queue, trouble }
@@ -213,6 +206,15 @@ export function isKept({ unsent, aside, disk }: Queue): boolean {
   return [...unsent, ...aside].every(
     (change) => disk.has(change.id) && disk.get(change.id) === reasonOf(change),
   )
+}
+
+/** Nothing is out then either. */
+function withoutFirst(queue: Queue, count: number): Queue {
+  return {
+    ...without(queue, "out"),
+    unsent: queue.unsent.slice(count),
+    taken: Math.max(0, queue.taken - count),
+  }
 }
 
 function isAside(change: Change | Aside): change is Aside {

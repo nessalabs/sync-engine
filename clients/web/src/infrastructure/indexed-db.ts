@@ -5,12 +5,14 @@ import type {
   Place,
   Sealed,
   StoreAnswer,
+  TakeAnswer,
 } from "../application/ports.ts"
 import { isSame, leftOf } from "./left.ts"
 
 const CHANGES = "unsent"
 const SCOPES = "scopes"
 const SIZES = "sizes"
+const TAKEN = "taken"
 const BY_ID = "id"
 const BY_PLACE = "place"
 const BY_SCOPE = "scope"
@@ -46,7 +48,7 @@ export function indexedDbOutboxStore({
     work: (use: (table: string) => IDBObjectStore) => Promise<Result>,
   ): Promise<Result> {
     const open = await database()
-    const tables = [CHANGES, SCOPES, SIZES]
+    const tables = [CHANGES, SCOPES, SIZES, TAKEN]
     const transaction = open.transaction(tables, mode, { durability: "strict" })
     const done = new Promise<void>((resolve, reject) => {
       const fail = () => reject(transaction.error ?? new Error("the disk refused"))
@@ -70,14 +72,13 @@ export function indexedDbOutboxStore({
   }
 
   /** Does `work` unless the scope was forgotten since the claim. */
-  function claimed(
+  function claimed<Answer>(
     claim: Claim,
-    work: (changes: IDBObjectStore, sizes: IDBObjectStore) => Promise<StoreAnswer>,
-  ): Promise<StoreAnswer> {
+    work: (use: (table: string) => IDBObjectStore) => Promise<Answer>,
+  ): Promise<Answer | "forgotten"> {
     return run("readwrite", async (use) => {
       const pass = await passOf(use(SCOPES), claim.place.scope)
-      if (pass !== claim.pass) return "forgotten"
-      return await work(use(CHANGES), use(SIZES))
+      return pass === claim.pass ? await work(use) : "forgotten"
     })
   }
 
@@ -93,31 +94,31 @@ export function indexedDbOutboxStore({
         return { pass, kept: rows.map(kept) }
       }),
     take: (claim, from, ids) =>
-      run("readwrite", async (use) => {
+      claimed<TakeAnswer>(claim, async (use) => {
         const { scope, stream } = claim.place
-        if ((await passOf(use(SCOPES), scope)) !== claim.pass) return false
+        if (await isTaken(use(TAKEN), claim.maker)) return "taken"
         const changes = use(CHANGES)
         const rows: Row[] = await answer(
           changes.index(BY_PLACE).getAll([scope, stream, claim.key]),
         )
-        const theirs = rows.filter(({ maker }) => maker === from)
+        const theirs = rows.filter(({ maker }) => from.includes(maker))
         if (
           !isSame(
             ids,
             theirs.map(({ id }) => id),
           )
         )
-          return false
+          return "changed"
         for (const row of theirs)
           await answer(changes.put({ ...row, maker: claim.maker }))
-        return true
+        for (const maker of from) await answer(use(TAKEN).put({ maker, scope }))
+        return "done"
       }),
     put: (claim, news) =>
-      claimed(claim, async (changes, sizes) => {
-        const { place, key, maker, holds } = claim
-        if (holds !== undefined && (await rowOf(changes, holds))?.maker !== maker) {
-          return "taken"
-        }
+      claimed<StoreAnswer>(claim, async (use) => {
+        const { place, key, maker } = claim
+        if (await isTaken(use(TAKEN), maker)) return "taken"
+        const [changes, sizes] = [use(CHANGES), use(SIZES)]
         const { scope, stream } = place
         const rows: Row[] = []
         for (const change of news) {
@@ -134,7 +135,8 @@ export function indexedDbOutboxStore({
         throw error
       }),
     settle: (claim, clear, mark) =>
-      claimed(claim, async (changes, sizes) => {
+      claimed<StoreAnswer>(claim, async (use) => {
+        const [changes, sizes] = [use(CHANGES), use(SIZES)]
         const gone: Row[] = []
         for (const id of clear) {
           const row = await rowOf(changes, id)
@@ -160,6 +162,9 @@ export function indexedDbOutboxStore({
         for (const { order } of rows) {
           if (order !== undefined) await answer(changes.delete(order))
         }
+        const taken = use(TAKEN)
+        for (const maker of await answer(taken.index(BY_SCOPE).getAllKeys(scope)))
+          await answer(taken.delete(maker))
         const size = (await sizeOf(use(SIZES))) - bytesOf(rows)
         await answer(use(SIZES).put(size, CHANGES))
         const pass = await passOf(use(SCOPES), scope)
@@ -185,6 +190,8 @@ function opener(factory: IDBFactory, name: string): () => Promise<IDBDatabase> {
         changes.createIndex(BY_SCOPE, "scope")
         result.createObjectStore(SCOPES)
         result.createObjectStore(SIZES)
+        const taken = result.createObjectStore(TAKEN, { keyPath: "maker" })
+        taken.createIndex(BY_SCOPE, "scope")
       }
       request.onerror = () => reject(request.error)
       request.onsuccess = () => {
@@ -216,6 +223,10 @@ function answer<Result>(request: IDBRequest<Result>): Promise<Result> {
 
 function rowOf(changes: IDBObjectStore, id: string): Promise<Row | undefined> {
   return answer(changes.index(BY_ID).get(id))
+}
+
+async function isTaken(taken: IDBObjectStore, maker: string): Promise<boolean> {
+  return (await answer(taken.getKey(maker))) !== undefined
 }
 
 async function passOf(scopes: IDBObjectStore, scope: string): Promise<number> {

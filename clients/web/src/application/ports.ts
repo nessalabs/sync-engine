@@ -26,8 +26,6 @@ export interface Claim {
   readonly maker: string
   /** The scope's number, as {@link OutboxStore.pass} gave it. */
   readonly pass: number
-  /** A change this maker has on disk, if there is one. */
-  readonly holds: string | undefined
 }
 
 export interface Sealed {
@@ -50,12 +48,15 @@ export interface Left extends Place {
 }
 
 /**
- * Forgotten: the scope has another number by now. Taken: `holds` isn't there any more
- * under this maker, so another window counted it as gone and has all it left. Nothing is
- * written then. Without it the last write of a window that died could land after its
+ * Forgotten: the scope has another number by now. Taken: another window counted the
+ * claim's maker as gone and has all it left. Nothing is written then, also when the
+ * window that died still had a write on its way. That could otherwise land after its
  * other changes were taken over, and be sent before them.
  */
 export type StoreAnswer = "done" | "full" | "forgotten" | "taken"
+
+/** Changed: there isn't exactly what was named. */
+export type TakeAnswer = "done" | "changed" | "forgotten" | "taken"
 
 /**
  * Keeps sealed changes on disk, for all windows together. Each call happens whole or not
@@ -72,11 +73,11 @@ export interface OutboxStore {
     key: string,
   ): Promise<{ readonly pass: number; readonly kept: readonly Kept[] }>
   /**
-   * Gives all changes of the maker `from` in the claim's place and under its key to the
-   * claim's maker. Only when those are exactly `ids`, and the scope still has its number.
-   * Answers whether it did. Their order stays. `holds` doesn't matter here.
+   * Gives all changes of the makers `from` in the claim's place and under its key to the
+   * claim's maker, when those are exactly `ids`. Their order stays. From then on `from`
+   * are taken: they can't put or take anything.
    */
-  take(claim: Claim, from: string, ids: readonly string[]): Promise<boolean>
+  take(claim: Claim, from: readonly string[], ids: readonly string[]): Promise<TakeAnswer>
   /** Puts new changes after all others. An id that is there already is passed over. */
   put(claim: Claim, changes: readonly Sealed[]): Promise<StoreAnswer>
   /**

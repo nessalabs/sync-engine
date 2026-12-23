@@ -276,7 +276,7 @@
     "owner": "outbox",
     "name": "take-from-a-living-window",
     "rule": "OneHolder",
-    "from": "IsGone(w) == at[w] = \"dead\"",
-    "to": "IsGone(w) == at[w] # \"unborn\""
+    "from": "IsGone(w, v) == v # w /\\ (at[v] = \"dead\" \\/ Blind)",
+    "to": "IsGone(w, v) == v # w"
   }
 ]

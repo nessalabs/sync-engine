@@ -32,8 +32,12 @@ export class Computer {
   readonly makers = memoryMakers()
   readonly windows: Window[] = []
 
-  constructor(store: OutboxStore = memoryOutboxStore()) {
+  /** Whether windows can't see each other, as without Web Locks. */
+  readonly isBlind: boolean
+
+  constructor(store: OutboxStore = memoryOutboxStore(), isBlind = false) {
     this.store = store
+    this.isBlind = isBlind
   }
 
   async window(breaks: ReadonlyMap<number, Break> = new Map()): Promise<Window> {
@@ -48,7 +52,7 @@ export class Computer {
           window.maker = maker
           return leave
         },
-        gone: (makers) => this.makers.gone(makers),
+        gone: async (makers) => (this.isBlind ? makers : await this.makers.gone(makers)),
       },
       onError: (error) => window.errors.push(error),
       after: (_, then) => {

@@ -13,6 +13,7 @@ export type {
   Place,
   Sealed,
   StoreAnswer,
+  TakeAnswer,
 } from "./application/ports.ts"
 export {
   FIRST_RETRY_MS,

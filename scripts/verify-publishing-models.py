@@ -44,7 +44,8 @@ WIDER = [
     ("shared-log-carry", {"SlowSwap": "TRUE", "Unsaved": "TRUE", "MaxLost": 2, "MaxGen": 3}, []),
     ("outbox", {"Changes": 3, "MaxForgets": 1, "DiskFails": "TRUE", "Bad": "{1}"}, []),
     ("outbox", {"Windows": "{1, 2, 3}", "MaxForgets": 1, "Bad": "{1}"}, []),
-    ("outbox", {"Windows": "{1, 2, 3}", "Changes": 3}, []),
+    ("outbox", {"Windows": "{1, 2, 3}", "Changes": 3, "LooksAgain": "FALSE"}, []),
+    ("outbox", {"Blind": "TRUE", "Bad": "{1}"}, []),
 ]
 
 

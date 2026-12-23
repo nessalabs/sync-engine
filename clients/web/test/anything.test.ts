@@ -1,4 +1,5 @@
 import { expect, test } from "vitest"
+import { memoryOutboxStore } from "../src/testing.ts"
 import {
   bytes,
   Computer,
@@ -42,6 +43,7 @@ class Watch {
       const isSafe = had.has(one.id) || onDisk.has(one.id) || this.shown.has(one.id)
       expect(isSafe, `${one.word} is lost`).toBe(true)
     }
+    if (this.computer.isBlind) return
     const alive = this.computer.windows.filter(({ isDead }) => !isDead)
     const held = alive.flatMap(({ box }) => box.view().unsent.map(({ id }) => id))
     expect(new Set(held).size, "held by two windows").toBe(held.length)
@@ -156,52 +158,63 @@ function seen(window: Window, watch: Watch): readonly string[] {
 
 const seeds = Number(process.env.SEEDS ?? 400)
 
-test(`anything in any order, ${seeds} times`, { timeout: seeds * 100 }, async () => {
-  for (let seed = 1; seed <= seeds; seed += 1) {
-    let state = seed * 2654435761
-    const below = (most: number) => {
-      state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0
-      return ((state ^ (state >>> 13)) >>> 0) % most
-    }
-    const computer = new Computer()
-    const service = new Service((word) => word.endsWith("7"))
-    const watch = new Watch(computer, service)
-    let words = 0
-    try {
-      for (let step = 0; step < 40; step += 1) {
-        const alive = computer.windows.filter(({ isDead }) => !isDead)
-        const window = alive[below(Math.max(1, alive.length))]
-        const what = below(12)
-        if (window === undefined || (what === 0 && alive.length < 3)) {
-          const breaks = new Map<number, Break>()
-          for (let nth = 0; nth < 25; nth += 1) {
-            if (below(6) === 0) breaks.set(nth, BREAKS[below(BREAKS.length)]!)
-          }
-          const opened = await computer.window(breaks)
-          opened.landsLate = below(2) === 0
-          void opened.box.unlock(lock()).catch(() => undefined)
-        } else if (what < 5) watch.types(window, `word${(words += 1)}`)
-        else if (what < 8) {
-          if (window.out) {
-            if (below(2) === 0) window.box.answered(window.out)
-            else window.box.unanswered(window.out)
-            window.out = undefined
-          } else send(window, service, watch, below(3) === 0)
-        } else if (what === 8) window.box.dropAside(seen(window, watch))
-        else if (what === 9) window.kill()
-        else if (what === 10) void window.box.takeOver().catch(() => undefined)
-        else window.tick()
-        if (below(3) > 0) await settle()
-        for (const one of computer.windows) if (below(2) === 0) one.goOn()
-        if (below(2) === 0) await settle()
-        await watch.holds()
+const sights = [
+  { name: "windows that see each other", isBlind: false },
+  { name: "windows that don't", isBlind: true },
+]
+
+test.each(sights)(
+  `anything in any order, ${seeds} times, with $name`,
+  {
+    timeout: seeds * 100,
+  },
+  async ({ isBlind }) => {
+    for (let seed = 1; seed <= seeds; seed += 1) {
+      let state = seed * 2654435761
+      const below = (most: number) => {
+        state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0
+        return ((state ^ (state >>> 13)) >>> 0) % most
       }
-      await drained(computer, service, watch)
-    } catch (error) {
-      throw new Error(
-        `seed ${seed}: ${texts(watch.typed.map((one) => ({ bytes: bytes(one.word) })))}`,
-        { cause: error },
-      )
+      const computer = new Computer(memoryOutboxStore(), isBlind)
+      const service = new Service((word) => word.endsWith("7"))
+      const watch = new Watch(computer, service)
+      let words = 0
+      try {
+        for (let step = 0; step < 40; step += 1) {
+          const alive = computer.windows.filter(({ isDead }) => !isDead)
+          const window = alive[below(Math.max(1, alive.length))]
+          const what = below(12)
+          if (window === undefined || (what === 0 && alive.length < 3)) {
+            const breaks = new Map<number, Break>()
+            for (let nth = 0; nth < 25; nth += 1) {
+              if (below(6) === 0) breaks.set(nth, BREAKS[below(BREAKS.length)]!)
+            }
+            const opened = await computer.window(breaks)
+            opened.landsLate = below(2) === 0
+            void opened.box.unlock(lock()).catch(() => undefined)
+          } else if (what < 5) watch.types(window, `word${(words += 1)}`)
+          else if (what < 8) {
+            if (window.out) {
+              if (below(2) === 0) window.box.answered(window.out)
+              else window.box.unanswered(window.out)
+              window.out = undefined
+            } else send(window, service, watch, below(3) === 0)
+          } else if (what === 8) window.box.dropAside(seen(window, watch))
+          else if (what === 9) window.kill()
+          else if (what === 10) void window.box.takeOver().catch(() => undefined)
+          else window.tick()
+          if (below(3) > 0) await settle()
+          for (const one of computer.windows) if (below(2) === 0) one.goOn()
+          if (below(2) === 0) await settle()
+          await watch.holds()
+        }
+        await drained(computer, service, watch)
+      } catch (error) {
+        throw new Error(
+          `seed ${seed}: ${texts(watch.typed.map((one) => ({ bytes: bytes(one.word) })))}`,
+          { cause: error },
+        )
+      }
     }
-  }
-})
+  },
+)

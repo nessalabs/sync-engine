@@ -27,12 +27,12 @@ The disk is never told what happened. After each event the outbox compares the q
 - **Cleared only by an answer**, by the person who saw the refusal, or by forgetting the scope.
 - **An answer names its batch.** One that comes after `unanswered` changes nothing, and the batch goes out again.
 - **A maker's name is never used twice**, so a maker that is gone stays gone.
-- **All or nothing is taken from a dead window.** Its last write can still be on its way to the disk when it dies. If half of its changes could be taken, that write would land afterwards, and a third window would send the later change first. So a takeover counts only when the store still has exactly what was read, and a write counts only when the store still has what its window put there before.
-- **What was left goes before what isn't out yet.** Somebody who sees it may build on it. A host that shows it some other way can leave it to a second outbox (`takeOver: false`).
+- **All or nothing is taken from a dead window.** Its last write can still be on its way to the disk when it dies. If half of its changes could be taken, that write would land afterwards, and a third window would send the later change first. So one call takes everything from all windows that are gone, in the order it is on disk. It counts only when the store still has exactly what was read, and from then on the store refuses every write of a maker that was taken over. It remembers those names, some bytes for each, until the scope is forgotten.
+- **What was left goes before this window's own changes** that aren't out yet, since those are newer. It goes after what was taken over earlier: a window that was wrongly counted as gone may have made both. A host that shows it some other way can leave it to a second outbox (`takeOver: false`).
 - **Only sealed bytes are written**, with the scope, the stream, the key's name and the reason beside them. A change sealed under another key stays where it is.
 - **Forgetting changes the scope's number**, and a write with the old one is refused.
 
-Without Web Locks, which need a secure page, windows can't see each other. Each counts all others as gone. Two windows can then hold the same change and both send it, which a receiver must bear anyway. Each still writes and sends its own in order.
+Without Web Locks, which need a secure page, windows can't see each other. Each counts all others as gone. Two windows can then hold the same change and both send it, which a receiver must bear anyway. A window that hears it was taken over takes a new name and goes on. Each still sends what it has in order.
 
 ## What the host has to do
 
@@ -53,9 +53,9 @@ Without Web Locks, which need a secure page, windows can't see each other. Each 
 
 | Check | What it covers |
 | --- | --- |
-| [`Outbox`](../state/tla/Outbox.tla) | Windows that open, die and take over, a write that lands late, lost answers, refusals, a disk that fails, and forgetting. 1,853 states, and 756,001 in the largest of three wider runs, with six planted faults |
+| [`Outbox`](../state/tla/Outbox.tla) | Windows that open, die and take over, a write that lands late, lost answers, refusals, a disk that fails, and forgetting. Also windows that can't see each other. 3,183 states, and 1,077,931 in the largest of four wider runs, with seven planted faults |
 | `test/anything.test.ts` | Every call to the disk broken in five ways, and seeded runs with up to three windows. `SEEDS` chooses how many |
 | `checkStore` | What a store must do. Run it on a store of your own |
 | `e2e/kill.mjs` | A real Chromium with two writing windows, killed again and again |
 
-The model has no more than three windows and three changes, and takes over from all dead windows in one step. Sizes, keys and retries are only in the tests.
+The model has no more than three windows and three changes. Sizes, keys and retries are only in the tests.

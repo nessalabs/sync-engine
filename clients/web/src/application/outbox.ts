@@ -9,9 +9,7 @@ import {
   isKept,
   lockedQueue,
   notWritten,
-  onDisk,
   refused,
-  tookFrom,
   tookOver,
   unanswered,
   unlocked,
@@ -136,9 +134,8 @@ export function outboxes(parts: OutboxParts): Outboxes {
   const { store, makers } = parts
   return {
     async open(place) {
-      const maker = (parts.newId ?? newId)()
-      const leave = await makers.here(maker)
-      return new OpenOutbox(place, maker, leave, parts)
+      const here = await arrive(parts)
+      return new OpenOutbox(place, here, parts)
     },
     async left() {
       const left = await store.left()
@@ -151,6 +148,7 @@ export function outboxes(parts: OutboxParts): Outboxes {
 
 class OpenOutbox implements Outbox {
   #queue: Queue = lockedQueue
+  #here: Here
   #lock: Lock | undefined
   /** The scope's number when this outbox first had a key. */
   #pass: number | undefined
@@ -165,10 +163,11 @@ class OpenOutbox implements Outbox {
 
   constructor(
     readonly place: Place,
-    readonly maker: string,
-    readonly leave: () => void,
+    here: Here,
     readonly parts: OutboxParts,
-  ) {}
+  ) {
+    this.#here = here
+  }
 
   view(): OutboxView {
     const { unsent, aside, out, trouble, isForgotten } = this.#queue
@@ -226,10 +225,10 @@ class OpenOutbox implements Outbox {
     lock: Lock,
     { takeOver = true }: { readonly takeOver?: boolean } = {},
   ): Promise<TakenOver> {
-    if (this.#lock !== undefined && this.#lock.key !== lock.key) {
-      throw new Error("an outbox has one key")
-    }
     return await this.#inTurn(async () => {
+      if (this.#lock !== undefined && this.#lock.key !== lock.key) {
+        throw new Error("an outbox has one key")
+      }
       this.#pass ??= await this.parts.store.pass(this.place.scope)
       const taken = takeOver ? await this.#takeOver(lock) : nothing
       this.#lock = lock
@@ -258,7 +257,7 @@ class OpenOutbox implements Outbox {
       this.#stopWaiting?.()
       return isKept(this.#queue)
     } finally {
-      this.leave()
+      this.#here.leave()
     }
   }
 
@@ -269,57 +268,54 @@ class OpenOutbox implements Outbox {
     return await done
   }
 
+  /** Takes all in one call, or looks again when a window's write landed meanwhile. */
   async #takeOver(lock: Lock): Promise<TakenOver> {
-    let all = nothing
-    for (;;) {
-      const [taken, isDone] = await this.#takeOnce(lock)
-      all = {
-        unsent: all.unsent + taken.unsent,
-        aside: all.aside + taken.aside,
-        unreadable: all.unreadable + taken.unreadable,
-      }
-      if (isDone) return all
-    }
-  }
-
-  /** False when a window's last write landed meanwhile. Then it has to look again. */
-  async #takeOnce(lock: Lock): Promise<readonly [TakenOver, boolean]> {
     const { store, makers } = this.parts
-    const { pass, kept } = await store.read(this.place, lock.key)
-    if (pass !== this.#pass) return [nothing, true]
-    const others = new Set(kept.map(({ maker }) => maker))
-    others.delete(this.maker)
-    let [unsent, aside, unreadable, isDone] = [0, 0, 0, true]
-    for (const maker of await makers.gone([...others])) {
-      const from = kept.filter((one) => one.maker === maker)
+    for (;;) {
+      const { pass, kept } = await store.read(this.place, lock.key)
+      if (pass !== this.#pass) return nothing
+      const others = new Set(kept.map(({ maker }) => maker))
+      others.delete(this.#here.maker)
+      const gone = new Set(await makers.gone([...others]))
+      const found = kept.filter(({ maker }) => gone.has(maker))
       const left: (Change | Aside)[] = []
-      for (const { id, sealed, reason } of from) {
+      const from = new Set<string>()
+      for (const { id, maker, sealed, reason } of found) {
         const bytes = await lock.open(sealed, this.place, id)
         if (bytes === undefined) continue
+        from.add(maker)
         left.push(reason === undefined ? { id, bytes } : { id, bytes, reason })
       }
-      if (left.length === 0) {
-        unreadable += from.length
-        continue
+      if (left.length > 0) {
+        const ids = found.filter(({ maker }) => from.has(maker)).map(({ id }) => id)
+        const claim = this.#claim(lock)
+        const answer = await store.take(claim, [...from], ids)
+        if (answer === "forgotten") return nothing
+        if (answer === "taken") await this.#renew(claim.maker)
+        if (answer !== "done") continue
+        this.#set(tookOver(this.#queue, left))
       }
-      const ids = from.map(({ id }) => id)
-      if (!(await store.take(this.#claim(lock), maker, ids))) {
-        isDone = false
-        continue
-      }
-      this.#set(tookOver(this.#queue, left))
-      const refusedOnes = left.filter((change) => "reason" in change).length
-      unsent += left.length - refusedOnes
-      aside += refusedOnes
-      unreadable += from.length - left.length
+      const aside = left.filter((change) => "reason" in change).length
+      const unreadable = found.length - left.length
+      return { unsent: left.length - aside, aside, unreadable }
     }
-    return [{ unsent, aside, unreadable }, isDone]
   }
 
   #claim({ key }: Lock): Claim {
     if (this.#pass === undefined) throw new Error("the outbox has no key yet")
-    const holds = onDisk(this.#queue)
-    return { place: this.place, key, maker: this.maker, pass: this.#pass, holds }
+    return { place: this.place, key, maker: this.#here.maker, pass: this.#pass }
+  }
+
+  /**
+   * Another window counted this one as gone, which happens only where windows can't see
+   * each other. It has what `maker` left on disk, and both send that. What comes from now
+   * on goes there under a new name.
+   */
+  async #renew(maker: string): Promise<void> {
+    const here = await arrive(this.parts)
+    const old = this.#here.maker === maker ? this.#here : here
+    if (old !== here) this.#here = here
+    old.leave()
   }
 
   #set(queue: Queue): void {
@@ -356,7 +352,7 @@ class OpenOutbox implements Outbox {
         this.#tell(forgotten(this.#queue))
         return
       } else if (answer === "taken") {
-        this.#tell(tookFrom(this.#queue))
+        continue
       } else {
         const isSame = this.#queue === before
         if (isSame) {
@@ -383,7 +379,9 @@ class OpenOutbox implements Outbox {
           sealed: await lock.seal(plain, this.place, change.id),
         })),
       )
-      return await store.put(claim, changes)
+      const answer = await store.put(claim, changes)
+      if (answer === "taken") await this.#renew(claim.maker)
+      return answer
     } catch (error) {
       ;(this.parts.onError ?? console.error)(error)
       return "failed"
@@ -410,6 +408,16 @@ class OpenOutbox implements Outbox {
       this.#write()
     })
   }
+}
+
+interface Here {
+  readonly maker: string
+  readonly leave: () => void
+}
+
+async function arrive({ makers, newId: name = newId }: OutboxParts): Promise<Here> {
+  const maker = name()
+  return { maker, leave: await makers.here(maker) }
 }
 
 function after(ms: number, then: () => void): () => void {

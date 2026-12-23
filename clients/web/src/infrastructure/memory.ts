@@ -4,6 +4,7 @@ import type {
   OutboxStore,
   Sealed,
   StoreAnswer,
+  TakeAnswer,
 } from "../application/ports.ts"
 import { isSame, leftOf } from "./left.ts"
 
@@ -18,6 +19,8 @@ interface Row extends Omit<Sealed, "id"> {
 export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
   const rows = new Map<string, Row>()
   const passes = new Map<string, number>()
+  /** With their scope. */
+  const taken = new Map<string, string>()
   const passOf = (scope: string) => passes.get(scope) ?? 0
   const isStale = ({ place, pass }: Claim) => passOf(place.scope) !== pass
 
@@ -32,12 +35,13 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
         )
       return { pass: passOf(scope), kept }
     },
-    async take(claim, from, ids) {
-      if (isStale(claim)) return false
-      const { place, key } = claim
+    async take(claim, from, ids): Promise<TakeAnswer> {
+      if (isStale(claim)) return "forgotten"
+      const { place, key, maker } = claim
+      if (taken.has(maker)) return "taken"
       const theirs = [...rows].filter(
         ([, row]) =>
-          row.maker === from &&
+          from.includes(row.maker) &&
           row.key === key &&
           row.scope === place.scope &&
           row.stream === place.stream,
@@ -48,14 +52,15 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
           theirs.map(([id]) => id),
         )
       )
-        return false
-      for (const [id, row] of theirs) rows.set(id, { ...row, maker: claim.maker })
-      return true
+        return "changed"
+      for (const [id, row] of theirs) rows.set(id, { ...row, maker })
+      for (const one of from) taken.set(one, place.scope)
+      return "done"
     },
     async put(claim, changes): Promise<StoreAnswer> {
       if (isStale(claim)) return "forgotten"
-      const { place, key, maker, holds } = claim
-      if (holds !== undefined && rows.get(holds)?.maker !== maker) return "taken"
+      const { place, key, maker } = claim
+      if (taken.has(maker)) return "taken"
       const news = changes.filter(({ id }) => !rows.has(id))
       const sizes = [...rows.values(), ...news].map(({ sealed }) => sealed.length)
       if (sizes.reduce((sum, size) => sum + size, 0) > maxBytes) return "full"
@@ -77,6 +82,7 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
     async forget(scope) {
       passes.set(scope, passOf(scope) + 1)
       for (const [id, row] of rows) if (row.scope === scope) rows.delete(id)
+      for (const [maker, of] of taken) if (of === scope) taken.delete(maker)
     },
   }
 }

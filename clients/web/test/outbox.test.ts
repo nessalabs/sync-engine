@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
 import { indexedDbOutboxStore, outboxes, webLockMakers } from "../src/index.ts"
+import { memoryOutboxStore } from "../src/testing.ts"
 import { IDBFactory } from "fake-indexeddb"
 import { bytes, Computer, lock, page, settle, text, texts, type Break } from "./world.ts"
 
@@ -367,6 +368,38 @@ test("windows that can't see each other both send, and both finish", async () =>
   expect(await onDisk(computer)).toEqual([])
 })
 
+test("what comes later from a window that wasn't gone goes after what was taken from it", async () => {
+  const computer = new Computer(memoryOutboxStore(), true)
+  const first = await unlocked(computer)
+  first.box.add(bytes("A"))
+  await settle()
+  const second = await computer.window()
+  second.box.add(bytes("own"))
+  await second.box.unlock(lock())
+  first.box.add(bytes("B"))
+  await settle()
+  await second.box.takeOver()
+  expect(texts(second.box.view().unsent)).toEqual(["A", "B", "own"])
+  second.box.answered(second.box.next(1)!)
+  first.box.add(bytes("C"))
+  await settle()
+  await second.box.takeOver()
+  const again = texts(second.box.view().unsent).filter((word) => word !== "A")
+  expect(again).toEqual(["B", "C", "own"])
+})
+
+test("an outbox has one key, also when two are given at once", async () => {
+  const computer = new Computer()
+  const { box } = await computer.window()
+  box.add(bytes("one"))
+  const both = await Promise.allSettled([box.unlock(lock()), box.unlock(lock("other"))])
+  expect(both.map(({ status }) => status)).toEqual(["fulfilled", "rejected"])
+  box.add(bytes("two"))
+  await settle()
+  expect(await onDisk(computer)).toHaveLength(2)
+  await expect(box.unlock(lock())).resolves.toMatchObject({ unsent: 0 })
+})
+
 test("another key's changes stay, and so do those that don't open", async () => {
   const computer = new Computer()
   const dead = await unlocked(computer)
@@ -475,4 +508,29 @@ test("works over IndexedDB, with and without Web Locks", async () => {
     expect(await next.unlock(lock())).toMatchObject({ unsent: 1 })
     expect(texts(next.next(100)!.changes)).toEqual(["one"])
   }
+})
+
+test("what was answered or refused while a write found the disk changed is settled still", async () => {
+  const computer = new Computer(memoryOutboxStore(), true)
+  const window = await unlocked(computer, new Map([[4, "slow"]]))
+  for (const word of ["one", "two", "three"]) window.box.add(bytes(word))
+  await settle()
+  const other = await unlocked(computer)
+  other.kill()
+  window.box.add(bytes("four"))
+  await settle()
+  window.box.answered(window.box.next(1)!)
+  window.box.refused(window.box.next(1)!, "large")
+  window.goOn()
+  await settle()
+  expect(window.box.view().isKept).toBe(true)
+  const found = (await onDisk(computer)).map(({ sealed, reason }) => [
+    sealed.length,
+    reason,
+  ])
+  expect(found).toEqual([
+    [3, "large"],
+    [5, undefined],
+    [4, undefined],
+  ])
 })
