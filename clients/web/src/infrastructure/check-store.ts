@@ -1,0 +1,106 @@
+import type { Claim, OutboxStore, Place, Sealed } from "../application/ports"
+
+const page: Place = { scope: "ana", stream: "page" }
+const sealed = (id: string, ...bytes: number[]): Sealed => ({
+  id,
+  sealed: new Uint8Array(bytes),
+})
+
+function must(isTrue: boolean, what: string): asserts isTrue {
+  if (!isTrue) throw new Error(`the store must ${what}`)
+}
+
+function same(found: unknown, expected: unknown, what: string): void {
+  must(JSON.stringify(found) === JSON.stringify(expected), what)
+}
+
+/** Takes an empty store through what every {@link OutboxStore} must do. Throws if not. */
+export async function checkStore(store: OutboxStore): Promise<void> {
+  const claim = (maker: string, pass = 0, place = page, key = "k"): Claim => ({
+    place,
+    key,
+    maker,
+    pass,
+  })
+  const ids = async (place = page, key = "k") =>
+    (await store.read(place, key)).kept.map(({ id, maker, reason }) => [
+      id,
+      maker,
+      reason,
+    ])
+
+  same(await store.read(page, "k"), { pass: 0, kept: [] }, "start empty")
+  same(await store.left(), [], "start with nothing left")
+
+  const first = claim("m1")
+  same(await store.put(first, [sealed("b", 1), sealed("a", 2, 3)]), "done", "put changes")
+  same(await store.put(claim("m2"), [sealed("0", 4)]), "done", "put another maker's")
+  same(await store.put(first, [sealed("b", 9), sealed("c")]), "done", "pass over an id")
+  const order = [
+    ["b", "m1"],
+    ["a", "m1"],
+    ["0", "m2"],
+    ["c", "m1"],
+  ]
+  same(
+    await ids(),
+    order.map(([id, maker]) => [id, maker, undefined]),
+    "keep the order",
+  )
+  const bytes = (await store.read(page, "k")).kept.map((one) => Array.from(one.sealed))
+  same(bytes, [[1], [2, 3], [4], []], "give back the bytes that were put first")
+
+  same(await ids(page, "other"), [], "show only what one key sealed")
+  const elsewhere = { scope: "ana", stream: "other" }
+  same(await ids(elsewhere), [], "keep streams apart")
+  const other = { scope: "ben", stream: "page" }
+  await store.put(claim("m3", 0, other), [sealed("d", 5)])
+  same(await ids(other), [["d", "m3", undefined]], "keep scopes apart")
+
+  const wrong = await store.take(claim("m4"), [{ id: "0", maker: "m1" }])
+  same(wrong, [], "not take from another maker than the one named")
+  const taken = await store.take(claim("m4"), [
+    { id: "b", maker: "m1" },
+    { id: "gone", maker: "m1" },
+    { id: "a", maker: "m1" },
+  ])
+  same([...taken].sort(), ["a", "b"], "say which changes were taken")
+  const again = await store.take(claim("m5"), [{ id: "b", maker: "m1" }])
+  same(again, [], "give a change to one taker only")
+
+  const settled = store.settle(
+    claim("m4"),
+    ["a", "gone"],
+    [
+      { id: "b", reason: "large" },
+      { id: "gone", reason: "large" },
+    ],
+  )
+  same(await settled, "done", "settle")
+  const after = [
+    ["b", "m4", "large"],
+    ["0", "m2", undefined],
+    ["c", "m1", undefined],
+  ]
+  same(await ids(), after, "clear, mark, and keep the order")
+  const left = [...(await store.left())].sort((a, b) => (a.scope < b.scope ? -1 : 1))
+  same(
+    left.map(({ makers, ...one }) => [one, [...makers].sort()]),
+    [
+      [{ ...page, key: "k", unsent: 2, aside: 1 }, ["m1", "m2", "m4"]],
+      [{ ...other, key: "k", unsent: 1, aside: 0 }, ["m3"]],
+    ],
+    "say what is left",
+  )
+
+  await store.forget("ana")
+  same(await store.read(page, "k"), { pass: 1, kept: [] }, "forget all of a scope")
+  same(await store.put(first, [sealed("e")]), "forgotten", "refuse a claim from before")
+  same(await store.settle(first, [], []), "forgotten", "refuse to settle after it")
+  same(await store.take(first, []), [], "let nobody take after it")
+  same(await ids(other), [["d", "m3", undefined]], "forget no other scope")
+  same(await store.put(claim("m6", 1), [sealed("e")]), "done", "take new claims after it")
+  await store.forget("ana")
+  await store.forget("ben")
+  same(await store.left(), [], "have nothing after everything was forgotten")
+}
