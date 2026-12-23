@@ -14,7 +14,7 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/outbox.md"
   ]
-sourceRevision: "17b47f30535e8e01fb6224a8856e89d6f1a17a71"
+sourceRevision: "aef41a2f8a519ef89612f1fa37eec71a7b094cd5"
 diagramLinks: {}
 model:
   spec: tla/Outbox.tla
