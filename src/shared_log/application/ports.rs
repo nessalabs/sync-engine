@@ -122,6 +122,11 @@ pub struct Entry<Person, Author, Fact> {
 /// Keeps logs. Every call that takes a session is refused when a newer one claimed the
 /// log, also when the call arrives late. A removed log stays removed.
 ///
+/// No session outlives a store that was put back to an earlier moment: a session number
+/// goes back with it and could be given out again. A host that puts a store back only
+/// while nothing runs on it has this already. Otherwise every session from before must be
+/// refused.
+///
 /// [`check_store`](crate::shared_log::infrastructure::check_store) runs a store
 /// through this.
 pub trait LogStore<H: Host>: Send + Sync + 'static {

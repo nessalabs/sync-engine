@@ -6,6 +6,7 @@ with_each_merge!(
     a_copy_keeps_the_text_and_who_typed_after_it,
     a_fact_about_the_empty_document_keeps_its_place,
     only_the_newest_session_writes,
+    no_number_is_given_out_twice_after_the_store_went_back,
     a_removed_log_stays_removed,
     a_log_that_cannot_be_read_is_not_opened,
 );
@@ -101,6 +102,32 @@ mod cases {
         assert_eq!(text(&mut new), "one");
         world.rejoin(&mut new, &mut ana).await.unwrap();
         assert_eq!(text(&mut new), "one late");
+    }
+
+    pub async fn no_number_is_given_out_twice_after_the_store_went_back(merge: impl TestMerge) {
+        for is_elsewhere in [false, true] {
+            let (mut world, _) = World::with(merge.clone(), "one").await;
+            let (old, log) = (world.ports.store.clone(), world.log.clone());
+            let before = old.claim(&log).await.unwrap();
+            let backup = old.backup();
+            let after = old.claim(&log).await.unwrap();
+            let given = old.new_writer(&log, after.session, &"ana").await.unwrap();
+            if is_elsewhere {
+                world.ports.store = World::new(merge.clone()).ports.store;
+            }
+            let store = &world.ports.store;
+            store.restore(backup);
+            let is_refused = store.new_writer(&log, before.session, &"ana").await;
+            assert_eq!(is_refused, Err(StoreProblem::Superseded));
+            let now = store.claim(&log).await.unwrap();
+            for earlier in [&before, &after] {
+                let is_refused = store.new_writer(&log, earlier.session, &"ana").await;
+                assert_eq!(is_refused, Err(StoreProblem::Superseded));
+            }
+            let new = store.new_writer(&log, now.session, &"ana").await.unwrap();
+            let earlier = [before.writer, after.writer, given];
+            assert!(!earlier.contains(&now.writer) && !earlier.contains(&new));
+        }
     }
 
     pub async fn a_removed_log_stays_removed(merge: impl TestMerge) {
