@@ -70,6 +70,9 @@ export class Window {
   out: Batch | undefined
   #slow: (() => void)[] = []
 
+  /** A call that was on its way when it died still happens. */
+  landsLate = false
+
   constructor(
     computer: Computer,
     readonly breaks: ReadonlyMap<number, Break>,
@@ -82,15 +85,17 @@ export class Window {
       if (broken === "fail") throw new Error("the disk failed")
       if (broken === "full" && full !== undefined) return full
       if (broken === "slow") await new Promise<void>((go) => this.#slow.push(go))
-      if (this.isDead) return await new Promise<Result>(() => {})
+      const isLate = this.isDead && this.landsLate
+      if (this.isDead && !isLate) return await new Promise<Result>(() => {})
       const result = await work()
       if (broken === "die-after") this.kill()
       return this.isDead ? await new Promise<Result>(() => {}) : result
     }
     const { store } = computer
     this.disk = {
+      pass: (scope) => call(() => store.pass(scope)),
       read: (place, key) => call(() => store.read(place, key)),
-      take: (claim, from) => call(() => store.take(claim, from)),
+      take: (claim, from, ids) => call(() => store.take(claim, from, ids)),
       put: (claim, changes) => call(() => store.put(claim, changes), "full"),
       settle: (claim, clear, mark) => call(() => store.settle(claim, clear, mark)),
       left: () => call(() => store.left()),

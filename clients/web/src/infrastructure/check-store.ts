@@ -16,11 +16,12 @@ function same(found: unknown, expected: unknown, what: string): void {
 
 /** Takes an empty store through what every {@link OutboxStore} must do. Throws if not. */
 export async function checkStore(store: OutboxStore): Promise<void> {
-  const claim = (maker: string, pass = 0, place = page, key = "k"): Claim => ({
+  const claim = (maker: string, pass = 0, place = page, holds?: string): Claim => ({
     place,
-    key,
+    key: "k",
     maker,
     pass,
+    holds,
   })
   const ids = async (place = page, key = "k") =>
     (await store.read(place, key)).kept.map(({ id, maker, reason }) => [
@@ -57,19 +58,21 @@ export async function checkStore(store: OutboxStore): Promise<void> {
   await store.put(claim("m3", 0, other), [sealed("d", 5)])
   same(await ids(other), [["d", "m3", undefined]], "keep scopes apart")
 
-  const wrong = await store.take(claim("m4"), [{ id: "0", maker: "m1" }])
-  same(wrong, [], "not take from another maker than the one named")
-  const taken = await store.take(claim("m4"), [
-    { id: "b", maker: "m1" },
-    { id: "gone", maker: "m1" },
-    { id: "a", maker: "m1" },
-  ])
-  same([...taken].sort(), ["a", "b"], "say which changes were taken")
-  const again = await store.take(claim("m5"), [{ id: "b", maker: "m1" }])
-  same(again, [], "give a change to one taker only")
+  const taker = claim("m4")
+  same(await store.take(taker, "m1", ["b", "a"]), false, "take all of a maker or nothing")
+  same(
+    await store.take(taker, "m1", ["b", "a", "c", "x"]),
+    false,
+    "take only what is there",
+  )
+  same(await store.take(taker, "m1", ["c", "a", "b"]), true, "take all of a maker")
+  same(await store.take(claim("m5"), "m1", ["b", "a", "c"]), false, "let one taker win")
+  const late = claim("m1", 0, page, "b")
+  same(await store.put(late, [sealed("late")]), "taken", "refuse who was taken over")
+  same(await store.settle(late, [], []), "done", "let anybody settle")
 
   const settled = store.settle(
-    claim("m4"),
+    claim("m4", 0, page, "c"),
     ["a", "gone"],
     [
       { id: "b", reason: "large" },
@@ -80,24 +83,25 @@ export async function checkStore(store: OutboxStore): Promise<void> {
   const after = [
     ["b", "m4", "large"],
     ["0", "m2", undefined],
-    ["c", "m1", undefined],
+    ["c", "m4", undefined],
   ]
   same(await ids(), after, "clear, mark, and keep the order")
   const left = [...(await store.left())].sort((a, b) => (a.scope < b.scope ? -1 : 1))
   same(
     left.map(({ makers, ...one }) => [one, [...makers].sort()]),
     [
-      [{ ...page, key: "k", unsent: 2, aside: 1 }, ["m1", "m2", "m4"]],
+      [{ ...page, key: "k", unsent: 2, aside: 1 }, ["m2", "m4"]],
       [{ ...other, key: "k", unsent: 1, aside: 0 }, ["m3"]],
     ],
     "say what is left",
   )
 
   await store.forget("ana")
+  same([await store.pass("ana"), await store.pass("ben")], [1, 0], "number each scope")
   same(await store.read(page, "k"), { pass: 1, kept: [] }, "forget all of a scope")
   same(await store.put(first, [sealed("e")]), "forgotten", "refuse a claim from before")
   same(await store.settle(first, [], []), "forgotten", "refuse to settle after it")
-  same(await store.take(first, []), [], "let nobody take after it")
+  same(await store.take(first, "m2", ["0"]), false, "let nobody take after it")
   same(await ids(other), [["d", "m3", undefined]], "forget no other scope")
   same(await store.put(claim("m6", 1), [sealed("e")]), "done", "take new claims after it")
   await store.forget("ana")

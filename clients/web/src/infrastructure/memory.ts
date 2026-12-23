@@ -5,7 +5,7 @@ import type {
   Sealed,
   StoreAnswer,
 } from "../application/ports.ts"
-import { leftOf } from "./left.ts"
+import { isSame, leftOf } from "./left.ts"
 
 interface Row extends Omit<Sealed, "id"> {
   readonly scope: string
@@ -22,6 +22,7 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
   const isStale = ({ place, pass }: Claim) => passOf(place.scope) !== pass
 
   return {
+    pass: async (scope) => passOf(scope),
     async read({ scope, stream }, key) {
       const kept = [...rows]
         .filter(([, row]) => row.scope === scope && row.stream === stream)
@@ -31,23 +32,33 @@ export function memoryOutboxStore({ maxBytes = Infinity } = {}): OutboxStore {
         )
       return { pass: passOf(scope), kept }
     },
-    async take(claim, from) {
-      if (isStale(claim)) return []
-      const taken: string[] = []
-      for (const { id, maker } of from) {
-        const row = rows.get(id)
-        if (row?.maker !== maker) continue
-        rows.set(id, { ...row, maker: claim.maker })
-        taken.push(id)
-      }
-      return taken
+    async take(claim, from, ids) {
+      if (isStale(claim)) return false
+      const { place, key } = claim
+      const theirs = [...rows].filter(
+        ([, row]) =>
+          row.maker === from &&
+          row.key === key &&
+          row.scope === place.scope &&
+          row.stream === place.stream,
+      )
+      if (
+        !isSame(
+          ids,
+          theirs.map(([id]) => id),
+        )
+      )
+        return false
+      for (const [id, row] of theirs) rows.set(id, { ...row, maker: claim.maker })
+      return true
     },
     async put(claim, changes): Promise<StoreAnswer> {
       if (isStale(claim)) return "forgotten"
+      const { place, key, maker, holds } = claim
+      if (holds !== undefined && rows.get(holds)?.maker !== maker) return "taken"
       const news = changes.filter(({ id }) => !rows.has(id))
       const sizes = [...rows.values(), ...news].map(({ sealed }) => sealed.length)
       if (sizes.reduce((sum, size) => sum + size, 0) > maxBytes) return "full"
-      const { place, key, maker } = claim
       for (const { id, ...rest } of news) rows.set(id, { ...place, key, maker, ...rest })
       return "done"
     },

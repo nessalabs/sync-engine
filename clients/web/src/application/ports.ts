@@ -15,14 +15,16 @@ export interface Lock {
   open(sealed: Uint8Array, place: Place, id: string): Promise<Uint8Array | undefined>
 }
 
-/** Who writes. A store refuses a claim from before its scope was forgotten. */
+/** Who writes, and what must still be true for it to count. */
 export interface Claim {
   readonly place: Place
   readonly key: string
   /** One opened outbox. A name is never used twice. */
   readonly maker: string
-  /** The scope's number, as {@link OutboxStore.read} gave it. */
+  /** The scope's number, as {@link OutboxStore.pass} gave it. */
   readonly pass: number
+  /** A change this maker has on disk, if there is one. */
+  readonly holds: string | undefined
 }
 
 export interface Sealed {
@@ -44,7 +46,13 @@ export interface Left extends Place {
   readonly aside: number
 }
 
-export type StoreAnswer = "done" | "full" | "forgotten"
+/**
+ * Forgotten: the scope has another number by now. Taken: `holds` isn't there any more
+ * under this maker, so another window counted it as gone and has all it left. Nothing is
+ * written then. Without it the last write of a window that died could land after its
+ * other changes were taken over, and be sent before them.
+ */
+export type StoreAnswer = "done" | "full" | "forgotten" | "taken"
 
 /**
  * Keeps sealed changes on disk, for all windows together. Each call happens whole or not
@@ -53,22 +61,25 @@ export type StoreAnswer = "done" | "full" | "forgotten"
  * it must do.
  */
 export interface OutboxStore {
+  /** The scope's number. It changes whenever the scope is forgotten. */
+  pass(scope: string): Promise<number>
   /** All changes for a place under a key, in the order they were first put. */
   read(
     place: Place,
     key: string,
   ): Promise<{ readonly pass: number; readonly kept: readonly Kept[] }>
   /**
-   * Gives changes a new maker, and answers with the ids it did that for. One that is
-   * gone, or has another maker than the one named, is left out. Their order stays.
+   * Gives all changes of the maker `from` in the claim's place and under its key to the
+   * claim's maker. Only when those are exactly `ids`, and the scope still has its number.
+   * Answers whether it did. Their order stays. `holds` doesn't matter here.
    */
-  take(
-    claim: Claim,
-    from: readonly Pick<Kept, "id" | "maker">[],
-  ): Promise<readonly string[]>
+  take(claim: Claim, from: string, ids: readonly string[]): Promise<boolean>
   /** Puts new changes after all others. An id that is there already is passed over. */
   put(claim: Claim, changes: readonly Sealed[]): Promise<StoreAnswer>
-  /** Deletes changes, and gives others a reason. Ids that aren't there are passed over. */
+  /**
+   * Deletes changes, and gives others a reason. Ids that aren't there are passed over.
+   * Never "full" or "taken": what arrived or was refused is so whoever has it.
+   */
   settle(
     claim: Claim,
     clear: readonly string[],

@@ -4,11 +4,14 @@ import {
   diskStep,
   dropped,
   forgotten,
+  givenUp,
   handedOut,
   isKept,
   lockedQueue,
   notWritten,
+  onDisk,
   refused,
+  tookFrom,
   tookOver,
   unanswered,
   unlocked,
@@ -22,7 +25,6 @@ import {
 } from "../model/queue.ts"
 import type {
   Claim,
-  Kept,
   Left,
   Lock,
   Makers,
@@ -66,7 +68,7 @@ export interface OutboxView {
 export interface TakenOver {
   readonly unsent: number
   readonly aside: number
-  /** Left on disk, because the lock could not open them. */
+  /** The lock could not open them. They stay on disk, for later windows to try. */
   readonly unreadable: number
 }
 
@@ -93,13 +95,19 @@ export interface Outbox {
   unanswered(batch: Batch): void
   /** The batch will never be taken. With `andLater`, neither will what came after it. */
   refused(batch: Batch, reason: string, options?: { readonly andLater?: boolean }): void
+  /**
+   * Nothing will ever be taken here, for example because the person lost access. Sets
+   * everything aside, what is out as well. Changes that are added later are unsent again.
+   */
+  giveUp(reason: string): void
   /** Clears refused changes that the person has seen. */
   dropAside(ids: readonly string[]): void
   /**
    * Gives the outbox its key. Until then changes are only in memory. Then takes over
-   * what windows that are gone left here under the same key.
+   * what windows that are gone left here under the same key. With `takeOver: false` it
+   * leaves that to another outbox, which {@link Outboxes.left} says is needed.
    */
-  unlock(lock: Lock): Promise<TakenOver>
+  unlock(lock: Lock, options?: { readonly takeOver?: boolean }): Promise<TakenOver>
   /** Looks again for what windows that are gone left here. Nothing without a key. */
   takeOver(): Promise<TakenOver>
   /**
@@ -202,16 +210,26 @@ class OpenOutbox implements Outbox {
     this.#set(refused(this.#queue, batch, reason, options?.andLater ?? false))
   }
 
+  giveUp(reason: string): void {
+    this.#set(givenUp(this.#queue, reason))
+  }
+
   dropAside(ids: readonly string[]): void {
     this.#set(dropped(this.#queue, ids))
   }
 
-  async unlock(lock: Lock): Promise<TakenOver> {
+  async unlock(
+    lock: Lock,
+    { takeOver = true }: { readonly takeOver?: boolean } = {},
+  ): Promise<TakenOver> {
     if (this.#lock !== undefined && this.#lock.key !== lock.key) {
       throw new Error("an outbox has one key")
     }
     return await this.#inTurn(async () => {
-      const taken = await this.#takeOver(lock)
+      if (this.#lock === undefined) {
+        this.#pass = await this.parts.store.pass(this.place.scope)
+      }
+      const taken = takeOver ? await this.#takeOver(lock) : nothing
       this.#lock = lock
       this.#set(unlocked(this.#queue))
       return taken
@@ -250,38 +268,55 @@ class OpenOutbox implements Outbox {
   }
 
   async #takeOver(lock: Lock): Promise<TakenOver> {
+    let all = nothing
+    for (;;) {
+      const [taken, isDone] = await this.#takeOnce(lock)
+      all = {
+        unsent: all.unsent + taken.unsent,
+        aside: all.aside + taken.aside,
+        unreadable: all.unreadable + taken.unreadable,
+      }
+      if (isDone) return all
+    }
+  }
+
+  /** False when a window's last write landed meanwhile. Then it has to look again. */
+  async #takeOnce(lock: Lock): Promise<readonly [TakenOver, boolean]> {
     const { store, makers } = this.parts
     const { pass, kept } = await store.read(this.place, lock.key)
-    if (this.#lock === undefined) this.#pass = pass
+    if (pass !== this.#pass) return [nothing, true]
     const others = new Set(kept.map(({ maker }) => maker))
     others.delete(this.maker)
-    const gone = new Set(await makers.gone([...others]))
-    const opened: { readonly from: Kept; readonly bytes: Uint8Array }[] = []
-    let unreadable = 0
-    for (const from of kept.filter(({ maker }) => gone.has(maker))) {
-      const bytes = await lock.open(from.sealed, this.place, from.id)
-      if (bytes === undefined) unreadable += 1
-      else opened.push({ from, bytes })
+    let [unsent, aside, unreadable, isDone] = [0, 0, 0, true]
+    for (const maker of await makers.gone([...others])) {
+      const from = kept.filter((one) => one.maker === maker)
+      const left: (Change | Aside)[] = []
+      for (const { id, sealed, reason } of from) {
+        const bytes = await lock.open(sealed, this.place, id)
+        if (bytes === undefined) continue
+        left.push(reason === undefined ? { id, bytes } : { id, bytes, reason })
+      }
+      if (left.length === 0) {
+        unreadable += from.length
+        continue
+      }
+      const ids = from.map(({ id }) => id)
+      if (!(await store.take(this.#claim(lock), maker, ids))) {
+        isDone = false
+        continue
+      }
+      this.#set(tookOver(this.#queue, left))
+      const refusedOnes = left.filter((change) => "reason" in change).length
+      unsent += left.length - refusedOnes
+      aside += refusedOnes
+      unreadable += from.length - left.length
     }
-    if (opened.length === 0) return { ...nothing, unreadable }
-    const taken = new Set(
-      await store.take(
-        this.#claim(lock),
-        opened.map(({ from }) => from),
-      ),
-    )
-    const left = opened
-      .filter(({ from }) => taken.has(from.id))
-      .map(({ from: { id, reason }, bytes }) =>
-        reason === undefined ? { id, bytes } : { id, bytes, reason },
-      )
-    this.#set(tookOver(this.#queue, left))
-    const aside = left.filter((change) => "reason" in change).length
-    return { unsent: left.length - aside, aside, unreadable }
+    return [{ unsent, aside, unreadable }, isDone]
   }
 
   #claim({ key }: Lock): Claim {
-    return { place: this.place, key, maker: this.maker, pass: this.#pass }
+    const holds = onDisk(this.#queue)
+    return { place: this.place, key, maker: this.maker, pass: this.#pass, holds }
   }
 
   #set(queue: Queue): void {
@@ -317,6 +352,8 @@ class OpenOutbox implements Outbox {
         this.#isWriting = false
         this.#tell(forgotten(this.#queue))
         return
+      } else if (answer === "taken") {
+        this.#tell(tookFrom(this.#queue))
       } else {
         const isSame = this.#queue === before
         if (isSame) {

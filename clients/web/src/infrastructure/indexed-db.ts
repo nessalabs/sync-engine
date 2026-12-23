@@ -6,7 +6,7 @@ import type {
   Sealed,
   StoreAnswer,
 } from "../application/ports.ts"
-import { leftOf } from "./left.ts"
+import { isSame, leftOf } from "./left.ts"
 
 const CHANGES = "unsent"
 const SCOPES = "scopes"
@@ -76,11 +76,13 @@ export function indexedDbOutboxStore({
   ): Promise<StoreAnswer> {
     return run("readwrite", async (use) => {
       const pass = await passOf(use(SCOPES), claim.place.scope)
-      return pass === claim.pass ? await work(use(CHANGES), use(SIZES)) : "forgotten"
+      if (pass !== claim.pass) return "forgotten"
+      return await work(use(CHANGES), use(SIZES))
     })
   }
 
   return {
+    pass: (scope) => run("readonly", (use) => passOf(use(SCOPES), scope)),
     read: ({ scope, stream }, key) =>
       run("readonly", async (use) => {
         const pass = await passOf(use(SCOPES), scope)
@@ -90,22 +92,32 @@ export function indexedDbOutboxStore({
         rows.sort((one, other) => (one.order ?? 0) - (other.order ?? 0))
         return { pass, kept: rows.map(kept) }
       }),
-    take: (claim, from) =>
+    take: (claim, from, ids) =>
       run("readwrite", async (use) => {
-        if ((await passOf(use(SCOPES), claim.place.scope)) !== claim.pass) return []
+        const { scope, stream } = claim.place
+        if ((await passOf(use(SCOPES), scope)) !== claim.pass) return false
         const changes = use(CHANGES)
-        const taken: string[] = []
-        for (const { id, maker } of from) {
-          const row = await rowOf(changes, id)
-          if (row?.maker !== maker) continue
+        const rows: Row[] = await answer(
+          changes.index(BY_PLACE).getAll([scope, stream, claim.key]),
+        )
+        const theirs = rows.filter(({ maker }) => maker === from)
+        if (
+          !isSame(
+            ids,
+            theirs.map(({ id }) => id),
+          )
+        )
+          return false
+        for (const row of theirs)
           await answer(changes.put({ ...row, maker: claim.maker }))
-          taken.push(id)
-        }
-        return taken
+        return true
       }),
     put: (claim, news) =>
       claimed(claim, async (changes, sizes) => {
-        const { place, key, maker } = claim
+        const { place, key, maker, holds } = claim
+        if (holds !== undefined && (await rowOf(changes, holds))?.maker !== maker) {
+          return "taken"
+        }
         const { scope, stream } = place
         const rows: Row[] = []
         for (const change of news) {

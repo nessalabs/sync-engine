@@ -139,6 +139,13 @@ export function refused(
   }
 }
 
+/** Nothing will ever be taken here, whether or not a batch is out. All is set aside. */
+export function givenUp(queue: Queue, reason: string): Queue {
+  if (queue.unsent.length === 0) return queue
+  const aside = queue.unsent.map((change) => ({ ...change, reason }))
+  return { ...without(queue, "out"), unsent: [], aside: [...queue.aside, ...aside] }
+}
+
 /** The person has seen these refused changes. */
 export function dropped(queue: Queue, ids: readonly string[]): Queue {
   return { ...queue, aside: queue.aside.filter(({ id }) => !ids.includes(id)) }
@@ -179,6 +186,19 @@ export function written(queue: Queue, step: DiskStep): Queue {
   }
   for (const change of step.changes) disk.set(change.id, reasonOf(change))
   return { ...without(queue, "trouble"), disk }
+}
+
+/**
+ * Another window counted this one as gone and took what it had on disk. It happens only
+ * where windows can't see each other. Both send it, and this one writes its own again.
+ */
+export function tookFrom(queue: Queue): Queue {
+  return { ...queue, disk: new Map() }
+}
+
+/** A change that is known to be on disk. */
+export function onDisk(queue: Queue): string | undefined {
+  return queue.disk.keys().next().value
 }
 
 /** The disk didn't do the step. Changes may go out without it. */

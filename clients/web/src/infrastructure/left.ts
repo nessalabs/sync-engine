@@ -21,3 +21,9 @@ export function leftOf(rows: Iterable<Row>): readonly Left[] {
   }
   return [...left.values()]
 }
+
+/** Whether both name the same changes, in any order. */
+export function isSame(ids: readonly string[], others: readonly string[]): boolean {
+  const all = new Set(ids)
+  return all.size === others.length && others.every((id) => all.has(id))
+}

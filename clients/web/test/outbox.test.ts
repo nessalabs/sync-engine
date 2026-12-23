@@ -81,7 +81,7 @@ test.each<Break>(["fail", "full"])(
   "a disk that says %s doesn't stop sending",
   async (how) => {
     const computer = new Computer()
-    const window = await unlocked(computer, new Map([[1, how]]))
+    const window = await unlocked(computer, new Map([[2, how]]))
     const { box } = window
     box.add(bytes("one"))
     await settle()
@@ -99,7 +99,7 @@ test.each<Break>(["fail", "full"])(
 
 test("a disk that failed gets all it lacks at once, in order", async () => {
   const computer = new Computer()
-  const { box } = await unlocked(computer, new Map([[1, "fail"]]))
+  const { box } = await unlocked(computer, new Map([[2, "fail"]]))
   box.add(bytes("one"))
   await settle()
   box.add(bytes("two"))
@@ -156,6 +156,51 @@ test("a refusal takes nothing else along unless told to", async () => {
   expect(texts(box.next(100)!.changes)).toEqual(["good"])
 })
 
+test("giving up sets everything aside, with a batch out or a write on its way", async () => {
+  const computer = new Computer()
+  const window = await unlocked(computer, new Map([[3, "slow"]]))
+  const { box } = window
+  box.add(bytes("one"))
+  await settle()
+  const batch = box.next(100)!
+  box.add(bytes("two"))
+  box.giveUp("deleted")
+  expect(box.view()).toMatchObject({ unsent: [], isSending: false })
+  box.answered(batch)
+  await settle()
+  window.goOn()
+  await settle()
+  expect(texts(box.view().aside)).toEqual(["one", "two"])
+  expect((await onDisk(computer)).map(({ reason }) => reason)).toEqual([
+    "deleted",
+    "deleted",
+  ])
+  box.add(bytes("three"))
+  await settle()
+  expect(texts(box.next(100)!.changes)).toEqual(["three"])
+})
+
+test("an outbox can leave the rest to another one", async () => {
+  const computer = new Computer()
+  const dead = await unlocked(computer)
+  dead.box.add(bytes("dead"))
+  await settle()
+  dead.kill()
+  const editor = await computer.window()
+  const taken = await editor.box.unlock(lock(), { takeOver: false })
+  expect(taken).toEqual({ unsent: 0, aside: 0, unreadable: 0 })
+  editor.box.add(bytes("new"))
+  await settle()
+  expect(texts(editor.box.next(100)!.changes)).toEqual(["new"])
+  const { box } = await unlocked(computer)
+  expect(texts(box.view().unsent)).toEqual(["dead"])
+  await computer.store.forget("ana")
+  await editor.box.takeOver()
+  editor.box.add(bytes("late"))
+  await settle()
+  expect(editor.box.view().isForgotten).toBe(true)
+})
+
 test("what a dead window left goes before new changes, and a living window keeps its own", async () => {
   const computer = new Computer()
   const [dead, alive] = [await unlocked(computer), await unlocked(computer)]
@@ -181,6 +226,72 @@ test("only one of two windows takes over", async () => {
   const [one, other] = [await computer.window(), await computer.window()]
   const taken = await Promise.all([one.box.unlock(lock()), other.box.unlock(lock())])
   expect(taken.reduce((sum, { unsent }) => sum + unsent, 0)).toBe(1)
+})
+
+test("a dead window's last write doesn't land once its other changes were taken", async () => {
+  const computer = new Computer()
+  const dead = await unlocked(computer, new Map([[3, "slow"]]))
+  dead.landsLate = true
+  for (const word of ["one", "two"]) {
+    dead.box.add(bytes(word))
+    await settle()
+  }
+  dead.kill()
+  const { box } = await unlocked(computer)
+  dead.goOn()
+  await settle()
+  expect(texts(box.view().unsent)).toEqual(["one"])
+  expect(await onDisk(computer)).toHaveLength(1)
+})
+
+test("a dead window's last write that lands during a takeover is taken too", async () => {
+  const computer = new Computer()
+  const dead = await unlocked(computer, new Map([[3, "slow"]]))
+  dead.landsLate = true
+  for (const word of ["one", "two"]) {
+    dead.box.add(bytes(word))
+    await settle()
+  }
+  dead.kill()
+  const { box } = await computer.window()
+  const opens = lock()
+  const taken = await box.unlock({
+    ...opens,
+    open: async (...sealed) => {
+      dead.goOn()
+      await settle()
+      return await opens.open(...sealed)
+    },
+  })
+  expect(taken).toEqual({ unsent: 2, aside: 0, unreadable: 0 })
+  expect(texts(box.view().unsent)).toEqual(["one", "two"])
+})
+
+test("windows that can't see each other both send, and both finish", async () => {
+  const computer = new Computer()
+  const blind = {
+    here: async () => () => {},
+    gone: async (all: readonly string[]) => all,
+  }
+  const parts = { store: computer.store, makers: blind }
+  const one = await outboxes(parts).open(page)
+  await one.unlock(lock())
+  one.add(bytes("one"))
+  await settle()
+  const other = await outboxes(parts).open(page)
+  await other.unlock(lock())
+  one.add(bytes("two"))
+  await settle()
+  expect(texts(one.view().unsent)).toEqual(["one", "two"])
+  expect(one.view().isKept).toBe(true)
+  expect(texts(other.view().unsent)).toEqual(["one"])
+  for (const box of [one, other]) {
+    for (let batch = box.next(99); batch; batch = box.next(99)) {
+      box.answered(batch)
+      await settle()
+    }
+  }
+  expect(await onDisk(computer)).toEqual([])
 })
 
 test("another key's changes stay, and so do those that don't open", async () => {
@@ -215,11 +326,11 @@ test("says what is left, for changes nobody holds", async () => {
 test("closing waits for the disk, tries once more, and says when it didn't work", async () => {
   for (const [breaks, isKept] of [
     [new Map<number, Break>(), true],
-    [new Map<number, Break>([[1, "fail"]]), true],
+    [new Map<number, Break>([[2, "fail"]]), true],
     [
       new Map<number, Break>([
-        [1, "fail"],
         [2, "fail"],
+        [3, "fail"],
       ]),
       false,
     ],
@@ -235,7 +346,7 @@ test("closing waits for the disk, tries once more, and says when it didn't work"
 
 test("forgetting ends open outboxes, and a late write brings nothing back", async () => {
   const computer = new Computer()
-  const window = await unlocked(computer, new Map([[1, "slow"]]))
+  const window = await unlocked(computer, new Map([[2, "slow"]]))
   window.box.add(bytes("one"))
   await settle()
   await computer.store.forget("ana")

@@ -85,6 +85,8 @@ async function drained(
   watch: Watch,
 ): Promise<void> {
   for (const window of computer.windows) if (!window.isDead) window.kill()
+  for (const window of computer.windows) window.goOn()
+  await settle()
   const last = await computer.window()
   await last.box.unlock(lock())
   for (let round = 0; round < 40; round += 1) {
@@ -154,7 +156,7 @@ function seen(window: Window, watch: Watch): readonly string[] {
 
 const seeds = Number(process.env.SEEDS ?? 400)
 
-test(`anything in any order, ${seeds} times`, async () => {
+test(`anything in any order, ${seeds} times`, { timeout: seeds * 100 }, async () => {
   for (let seed = 1; seed <= seeds; seed += 1) {
     let state = seed * 2654435761
     const below = (most: number) => {
@@ -176,6 +178,7 @@ test(`anything in any order, ${seeds} times`, async () => {
             if (below(6) === 0) breaks.set(nth, BREAKS[below(BREAKS.length)]!)
           }
           const opened = await computer.window(breaks)
+          opened.landsLate = below(2) === 0
           void opened.box.unlock(lock()).catch(() => undefined)
         } else if (what < 5) watch.types(window, `word${(words += 1)}`)
         else if (what < 8) {
