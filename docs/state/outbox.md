@@ -14,18 +14,18 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/outbox.md"
   ]
-sourceRevision: "0c44f4fa15f50d8dde53cfac3636998c26562cad"
+sourceRevision: "17b47f30535e8e01fb6224a8856e89d6f1a17a71"
 diagramLinks: {}
 model:
   spec: tla/Outbox.tla
   config: tla/Outbox.cfg
 modelCheck:
-  sourceRevision: "0c44f4fa15f50d8dde53cfac3636998c26562cad"
+  sourceRevision: "17b47f30535e8e01fb6224a8856e89d6f1a17a71"
   checker: tlc-1.7.4
-  date: 2026-12-23T00:43:24.083Z
+  date: 2026-12-23T01:19:58.466Z
   config: tla/Outbox.cfg
-  modelDigest: 61fe6558ff08f7c21fc032a33cf1030168a6448cce671b1fa9e2b1a5ba61d9f3
-  states: 1853
+  modelDigest: 1d3f3aa29a90b4284a782e119098ca5a026f85f03abb12e8fb964b8a65741818
+  states: 1882
   held:
     - KeptIsSafe
     - DiskFirst
