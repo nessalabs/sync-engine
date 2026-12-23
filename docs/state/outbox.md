@@ -59,7 +59,7 @@ One outbox owns the unsent changes that one window made to one thing. Its queue 
 
 | If this happens | Then |
 | --- | --- |
-| The window dies before a change was written | That change is lost. It was never reported as kept, or handed out |
+| The window dies before a change was written | That change is lost, unless it had gone out from memory because the disk refused. It was never reported as kept |
 | It dies later, at any moment | Another window takes over all it left, in order. What was already answered but not cleared is sent again under the same id |
 | Its last write lands after it died | It lands before the takeover, and is taken too, or it is refused |
 | Two windows open at once after that | One of them gets all of it |

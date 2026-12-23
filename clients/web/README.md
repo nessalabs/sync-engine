@@ -1,6 +1,6 @@
 # nessa-sync for web clients
 
-Keeps what somebody did in a window on that computer's disk until the service has it. It carries bytes, has no dependencies, and knows nothing about your data or your service. [How it works, and why](../../docs/design/outbox.md).
+Keeps what somebody did in a window on that computer's disk until the service has it, and a sealed copy of what they had open. It carries bytes, has no dependencies, and knows nothing about your data or your service. [How it works, and why](../../docs/design/outbox.md).
 
 ```ts
 import { indexedDbOutboxStore, outboxes, webLockMakers } from "@nessalabs/nessa-sync-web"
@@ -36,6 +36,35 @@ async function send() {
 `next` hands out what is on disk. While `box.view().trouble` says why nothing can be put there, it hands out changes that aren't, so ask `isKept` whether something would survive.
 
 After a restart, `all.left()` names what still has something to send.
+
+## Opening without a connection
+
+A sealed copy of what the service gave, for things made of pieces that merge in any order, such as Yjs documents. [How it works](../../docs/design/local-copy.md).
+
+```ts
+const store = indexedDbOutboxStore() // the same one as above
+const kept = copies({ store })
+const copy = kept.open(box.place, lock, (pieces) => Y.mergeUpdates([...pieces]))
+
+async function join() {
+  const { pieces, unsent } = await copy.look() // before every time the service is asked
+  if (pieces) show([...pieces, ...unsent.map(({ bytes }) => bytes)])
+  try {
+    const whole = await service.join()
+    show([whole, ...unsentNow()]) // from the start, not on top of what was shown
+    copy.letIn(whole) // only what the service has
+  } catch (error) {
+    if (isNoAccess(error)) await copy.shutOut() // never for a connection that failed
+  }
+}
+
+service.onChange((bytes) => copy.heard(bytes))
+copy.arrived(box.answered(batch)) // where send() has box.answered(batch)
+```
+
+When `copy.view().isStale`, join again after a while. After each new connection, ask the service about every place in `await kept.all()`, and `kept.drop` those that it refuses.
+
+The key has to be there without a connection, and not in the open on the same disk.
 
 Pin a reviewed commit. With pnpm, in `package.json`:
 

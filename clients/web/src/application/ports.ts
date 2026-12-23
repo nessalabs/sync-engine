@@ -35,6 +35,13 @@ export interface Sealed {
   readonly reason?: string
 }
 
+/** What became of changes that are on disk. */
+export interface Settled {
+  readonly arrived: readonly string[]
+  readonly dropped: readonly string[]
+  readonly refused: readonly { readonly id: string; readonly reason: string }[]
+}
+
 /** What was found under an id. */
 export type Found = Pick<Sealed, "id" | "reason">
 
@@ -88,18 +95,68 @@ export interface OutboxStore {
   /** Puts new changes after all others. An id that is there already is passed over. */
   put(claim: Claim, changes: readonly Sealed[]): Promise<StoreAnswer>
   /**
-   * Deletes changes, and gives others a reason. Ids that aren't there are passed over.
-   * Never "full" or "taken": what arrived or was refused is so whoever has it.
+   * Clears what arrived and what was dropped, and marks what was refused. Where there is a
+   * copy of the claim's place and key, a change that arrived becomes a piece of it, under
+   * its id. Ids that aren't there are passed over. Never "full" or "taken": what arrived or
+   * was refused is so whoever has it.
    */
-  settle(
-    claim: Claim,
-    clear: readonly string[],
-    mark: readonly { readonly id: string; readonly reason: string }[],
-  ): Promise<StoreAnswer>
+  settle(claim: Claim, settled: Settled): Promise<StoreAnswer>
   /** What there is, for all places. */
   left(): Promise<readonly Left[]>
   /** Deletes a scope and refuses every claim made before. */
   forget(scope: string): Promise<void>
+}
+
+/** Which copy a window may write to. Every drop changes the numbers. */
+export interface CopyClaim {
+  readonly place: Place
+  readonly key: string
+  readonly pass: number
+  readonly number: number
+}
+
+/**
+ * Stale: the copy was dropped or started over since the claim's number was read, or the scope
+ * was forgotten. Nothing is written then.
+ */
+export type CopyAnswer =
+  | { readonly answer: "done"; readonly number: number; readonly pieces: number }
+  | { readonly answer: "full" | "stale" }
+
+/** What is on disk for a place under a key. */
+export interface OnDisk {
+  readonly pass: number
+  readonly number: number
+  /** The whole thing, together. Undefined when there is no copy. */
+  readonly pieces: readonly Sealed[] | undefined
+  /** What waits to be sent, of all makers, in the order it was put. */
+  readonly unsent: readonly Sealed[]
+}
+
+export interface CopyAt extends Place {
+  readonly key: string
+}
+
+/**
+ * Keeps sealed copies beside the unsent changes, in the same database, under the same
+ * `forget`. When there is no room for a write, whole copies go first, those that were
+ * looked at longest ago, and never the one that is written to. An unsent change is never
+ * refused while there is a copy that could go.
+ */
+export interface CopyStore {
+  /** Also makes the copy the last one to go. */
+  look(place: Place, key: string): Promise<OnDisk>
+  /**
+   * Adds the whole thing, and makes the copy if there is none. With `startsOver` it takes
+   * the place of all there was, under a new number.
+   */
+  begin(claim: CopyClaim, whole: Sealed, startsOver: boolean): Promise<CopyAnswer>
+  /** Adds a piece to a copy, and deletes those that it stands for. */
+  keep(claim: CopyClaim, piece: Sealed, instead?: readonly string[]): Promise<CopyAnswer>
+  /** Deletes a copy, if there is one, and refuses every claim made before. */
+  drop(place: Place, key: string): Promise<void>
+  /** All there are. */
+  copies(): Promise<readonly CopyAt[]>
 }
 
 /** Knows which makers are still there. */

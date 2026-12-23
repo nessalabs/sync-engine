@@ -1,6 +1,7 @@
 /**
  * Kills a real Chromium again and again while two of its windows keep writing, and checks
  * that every change a window had handed out as kept is there afterwards, once and in order.
+ * A third keeps a copy of something, and all it called whole can be shown afterwards.
  *
  *   npm run build && node e2e/kill.mjs [rounds]
  *
@@ -18,11 +19,13 @@ const rounds = Number(process.argv[2] ?? 20)
 const dist = new URL("../dist/", import.meta.url)
 
 const page = `<!doctype html><script type="module">
-import { indexedDbOutboxStore, outboxes, webLockMakers } from "/dist/index.js"
+import { copies, indexedDbOutboxStore, outboxes, webLockMakers } from "/dist/index.js"
 const mask = async (bytes) => bytes.map((byte) => byte ^ 0x55)
-const all = outboxes({ store: indexedDbOutboxStore(), makers: webLockMakers() })
+const lock = { key: "k", seal: mask, open: mask }
+const store = indexedDbOutboxStore()
+const all = outboxes({ store, makers: webLockMakers() })
 const box = await all.open({ scope: "ana", stream: "page" })
-await box.unlock({ key: "k", seal: mask, open: mask })
+await box.unlock(lock)
 const told = new Set()
 const text = (bytes) => new TextDecoder().decode(bytes)
 const names = () => box.view().unsent.map(({ bytes }) => text(bytes))
@@ -40,6 +43,38 @@ globalThis.write = async (name) => {
       for (const one of news) told.add(one)
       if (news.length) void fetch("/kept", { method: "POST", body: JSON.stringify(news) })
       box.unanswered(batch)
+    }
+    await new Promise((go) => setTimeout(go, count % 3))
+  }
+}
+const doc = { scope: "ana", stream: "doc" }
+const words = (bytes) => text(bytes).split(" ").filter(Boolean)
+const packed = (all) => new TextEncoder().encode([...new Set(all)].join(" "))
+const copy = copies({ store }).open(doc, lock, (pieces) => packed(pieces.flatMap(words)))
+globalThis.shown = async () => {
+  const { pieces, unsent } = await copy.look()
+  if (!pieces) return undefined
+  return [...pieces, ...unsent.map(({ bytes }) => bytes)].flatMap(words)
+}
+globalThis.keep = async (name) => {
+  const mine = await all.open(doc)
+  await mine.unlock(lock)
+  await copy.look()
+  const has = new Set()
+  copy.letIn(packed([]))
+  for (let count = 0; ; count += 1) {
+    mine.add(packed([name + ":" + count]))
+    const batch = count % 3 ? mine.next(1e9) : undefined
+    for (const { bytes } of batch?.changes ?? []) has.add(text(bytes))
+    if (batch) copy.arrived(mine.answered(batch))
+    if (count % 7 === 0) {
+      has.add(name + ":heard" + count)
+      copy.heard(packed([name + ":heard" + count]))
+    }
+    if (copy.view().isWhole) {
+      const news = [...has].filter((one) => !told.has(one))
+      for (const one of news) told.add(one)
+      if (news.length) void fetch("/kept", { method: "POST", body: JSON.stringify(news) })
     }
     await new Promise((go) => setTimeout(go, count % 3))
   }
@@ -94,6 +129,7 @@ function kill() {
 }
 
 let checked = 0
+let copied = 0
 try {
   for (let round = 0; round < rounds; round += 1) {
     kept.clear()
@@ -102,10 +138,14 @@ try {
       const window = await first.open()
       window.evaluate((who) => globalThis.write(who), `${name}${round}`).catch(() => {})
     }
-    await new Promise((go) => setTimeout(go, 150 + ((round * 37) % 300)))
+    const keeper = await first.open()
+    keeper.evaluate((who) => globalThis.keep(who), `doc${round}`).catch(() => {})
+    await new Promise((go) => setTimeout(go, 150 + ((round * 137) % 1500)))
     kill()
     await first.context.close().catch(() => {})
-    const reported = [...kept]
+    const isOfDoc = (name) => name.startsWith("doc")
+    const reported = [...kept].filter((name) => !isOfDoc(name))
+    const whole = [...kept].filter(isOfDoc)
     if (reported.length === 0) throw new Error("nothing was kept")
 
     const second = await browser()
@@ -123,11 +163,16 @@ try {
         throw new Error(`round ${round}: ${name} is out of order: ${counts.join(" ")}`)
       }
     }
+    const shown = await window.evaluate(() => globalThis.shown())
+    const missing = whole.filter((name) => !shown?.includes(name))
+    if (missing.length > 0)
+      throw new Error(`round ${round} can't show ${missing.join(" ")}`)
     checked += reported.length
+    copied += whole.length
     if (!(await window.evaluate(() => globalThis.clear()))) throw new Error("not cleared")
     await second.context.close()
   }
-  console.log(JSON.stringify({ ok: true, rounds, checked }))
+  console.log(JSON.stringify({ ok: true, rounds, checked, copied }))
 } finally {
   kill()
   server.close()

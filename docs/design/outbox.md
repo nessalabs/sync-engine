@@ -24,7 +24,7 @@ The disk is never told what happened. After each event the outbox compares the q
 ## Rules
 
 - **Disk first.** `next` hands out a change once it is on disk. It hands out others only while `trouble` says why they can't be kept.
-- **Cleared only by an answer**, by the person who saw the refusal, or by forgetting the scope.
+- **Cleared only by an answer**, which makes it a part of the [copy](local-copy.md) where there is one, by the person who saw the refusal, or by forgetting the scope.
 - **An answer names its batch.** One that comes after `unanswered` changes nothing, and the batch goes out again.
 - **A maker's name is never used twice**, so a maker that is gone stays gone.
 - **All or nothing is taken from a dead window.** Its last write can still be on its way to the disk when it dies. If half of its changes could be taken, that write would land afterwards, and a third window would send the later change first. So one call takes everything from all windows that are gone, in the order it is on disk. It counts only when the store still has exactly what was read, and from then on the store refuses every write of a maker that was taken over. It remembers those names, some bytes for each, until the scope is forgotten.
@@ -47,7 +47,7 @@ Without Web Locks, which need a secure page, windows can't see each other. Each 
 - What was made in the last moment before a kill, some milliseconds, isn't on disk yet.
 - One outbox is held in memory whole. `maxBytes` bounds it on disk, and the store has a bound for everything together.
 - A browser may delete a site's storage. A desktop app's web view keeps it with the app's data.
-- The document itself isn't kept, so without a connection a restarted window can't show it. A sealed copy for that will go into the same database, under the same scopes, keys and `forget`.
+- The thing that is changed isn't here, but in a [sealed copy](local-copy.md) in the same database.
 
 ## Checks
 

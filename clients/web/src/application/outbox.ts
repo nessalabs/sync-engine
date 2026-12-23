@@ -21,6 +21,7 @@ import {
   type Queue,
   type Trouble,
 } from "../model/queue.ts"
+import type { Answered } from "../model/copy.ts"
 import type {
   Claim,
   Left,
@@ -87,8 +88,11 @@ export interface Outbox {
    * nothing to send. Whoever gets them must be able to get them twice.
    */
   next(maxBytes: number): Batch | undefined
-  /** The batch arrived. It is cleared. */
-  answered(batch: Batch): void
+  /**
+   * The batch arrived. It is cleared, or becomes part of the copy where there is one. Give
+   * what this returns to that {@link Copy}.
+   */
+  answered(batch: Batch): readonly Answered[]
   /** The batch may not have arrived. It is handed out again. */
   unanswered(batch: Batch): void
   /** The batch will never be taken. With `andLater`, neither will what came after it. */
@@ -201,8 +205,11 @@ class OpenOutbox implements Outbox {
     return batch
   }
 
-  answered(batch: Batch): void {
+  answered(batch: Batch): readonly Answered[] {
+    const { out, disk } = this.#queue
+    const changes = out?.number === batch.number ? out.changes : []
     this.#set(answered(this.#queue, batch))
+    return changes.map(({ id, bytes }) => ({ bytes, isOnDisk: disk.has(id) }))
   }
 
   unanswered(batch: Batch): void {
@@ -369,7 +376,7 @@ class OpenOutbox implements Outbox {
     const { store, maxBytes } = this.parts
     try {
       const claim = this.#claim(lock)
-      if (step.do === "settle") return await store.settle(claim, step.clear, step.mark)
+      if (step.do === "settle") return await store.settle(claim, step)
       const { unsent, aside } = this.#queue
       const bytes = [...unsent, ...aside].reduce((sum, one) => sum + one.bytes.length, 0)
       if (bytes > (maxBytes ?? Infinity)) return "full"
@@ -420,13 +427,13 @@ async function arrive({ makers, newId: name = newId }: OutboxParts): Promise<Her
   return { maker, leave: await makers.here(maker) }
 }
 
-function after(ms: number, then: () => void): () => void {
+export function after(ms: number, then: () => void): () => void {
   const timer = setTimeout(then, ms)
   return () => clearTimeout(timer)
 }
 
 /** Works without a secure context, where `randomUUID` isn't there. */
-function newId(): string {
+export function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
