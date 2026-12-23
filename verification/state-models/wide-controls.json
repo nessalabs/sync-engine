@@ -257,7 +257,8 @@
     "name": "put-a-later-takeover-before-an-earlier-one",
     "rule": "InOrder",
     "bounds": {
-      "Blind": "TRUE"
+      "Blind": "TRUE",
+      "LooksAgain": "TRUE"
     },
     "from": "Place(w) == Max(taken[w], out[w])",
     "to": "Place(w) == out[w]"

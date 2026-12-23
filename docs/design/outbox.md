@@ -53,7 +53,7 @@ Without Web Locks, which need a secure page, windows can't see each other. Each 
 
 | Check | What it covers |
 | --- | --- |
-| [`Outbox`](../state/tla/Outbox.tla) | Windows that open, die and take over, a write that lands late, lost answers, refusals, a disk that fails, and forgetting. Also windows that can't see each other. 3,183 states, and 1,077,931 in the largest of four wider runs, with seven planted faults |
+| [`Outbox`](../state/tla/Outbox.tla) | Windows that open, die and take over, a write that lands late, lost answers, refusals, a disk that fails, and forgetting. Also windows that can't see each other. 1,882 states, and 1,077,931 in the largest of four wider runs, with seven planted faults |
 | `test/anything.test.ts` | Every call to the disk broken in five ways, and seeded runs with up to three windows. `SEEDS` chooses how many |
 | `checkStore` | What a store must do. Run it on a store of your own |
 | `e2e/kill.mjs` | A real Chromium with two writing windows, killed again and again |
