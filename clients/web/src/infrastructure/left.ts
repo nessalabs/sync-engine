@@ -1,4 +1,4 @@
-import type { Left, Place } from "../application/ports"
+import type { Left, Place } from "../application/ports.ts"
 
 interface Row extends Place {
   readonly key: string

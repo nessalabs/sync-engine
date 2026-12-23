@@ -4,8 +4,8 @@ import {
   type Lock,
   type Outbox,
   type OutboxStore,
-} from "../src/index"
-import { memoryMakers, memoryOutboxStore } from "../src/testing"
+} from "../src/index.ts"
+import { memoryMakers, memoryOutboxStore } from "../src/testing.ts"
 
 export const page = { scope: "ana", stream: "page" }
 

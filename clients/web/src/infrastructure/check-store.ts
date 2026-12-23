@@ -1,4 +1,4 @@
-import type { Claim, OutboxStore, Place, Sealed } from "../application/ports"
+import type { Claim, OutboxStore, Place, Sealed } from "../application/ports.ts"
 
 const page: Place = { scope: "ana", stream: "page" }
 const sealed = (id: string, ...bytes: number[]): Sealed => ({

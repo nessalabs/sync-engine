@@ -1,4 +1,4 @@
-import type { Makers } from "../application/ports"
+import type { Makers } from "../application/ports.ts"
 
 const PREFIX = "nessa-sync.maker:"
 

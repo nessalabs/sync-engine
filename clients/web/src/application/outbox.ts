@@ -19,7 +19,7 @@ import {
   type DiskStep,
   type Queue,
   type Trouble,
-} from "../model/queue"
+} from "../model/queue.ts"
 import type {
   Claim,
   Kept,
@@ -29,7 +29,7 @@ import type {
   OutboxStore,
   Place,
   StoreAnswer,
-} from "./ports"
+} from "./ports.ts"
 
 export const FIRST_RETRY_MS = 1_000
 export const LONGEST_RETRY_MS = 30_000

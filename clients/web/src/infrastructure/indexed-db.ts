@@ -5,8 +5,8 @@ import type {
   Place,
   Sealed,
   StoreAnswer,
-} from "../application/ports"
-import { leftOf } from "./left"
+} from "../application/ports.ts"
+import { leftOf } from "./left.ts"
 
 const CHANGES = "unsent"
 const SCOPES = "scopes"

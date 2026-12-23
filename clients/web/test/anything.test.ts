@@ -10,7 +10,7 @@ import {
   texts,
   type Break,
   type Window,
-} from "./world"
+} from "./world.ts"
 
 const BREAKS: readonly Break[] = ["die-before", "die-after", "fail", "full", "slow"]
 

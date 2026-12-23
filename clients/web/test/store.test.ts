@@ -1,8 +1,8 @@
 import { IDBFactory } from "fake-indexeddb"
 import { describe, expect, test } from "vitest"
-import { indexedDbOutboxStore, type Claim } from "../src/index"
-import { checkStore, memoryOutboxStore } from "../src/testing"
-import { page } from "./world"
+import { indexedDbOutboxStore, type Claim } from "../src/index.ts"
+import { checkStore, memoryOutboxStore } from "../src/testing.ts"
+import { page } from "./world.ts"
 
 const claim: Claim = { place: page, key: "k", maker: "m", pass: 0 }
 const sized = (id: string, size: number) => ({ id, sealed: new Uint8Array(size) })

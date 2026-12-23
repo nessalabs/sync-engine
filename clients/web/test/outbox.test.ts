@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
-import { indexedDbOutboxStore, outboxes, webLockMakers } from "../src/index"
+import { indexedDbOutboxStore, outboxes, webLockMakers } from "../src/index.ts"
 import { IDBFactory } from "fake-indexeddb"
-import { bytes, Computer, lock, page, settle, text, texts, type Break } from "./world"
+import { bytes, Computer, lock, page, settle, text, texts, type Break } from "./world.ts"
 
 async function unlocked(computer: Computer, breaks?: ReadonlyMap<number, Break>) {
   const window = await computer.window(breaks)

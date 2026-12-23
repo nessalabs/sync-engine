@@ -4,8 +4,8 @@ import type {
   OutboxStore,
   Sealed,
   StoreAnswer,
-} from "../application/ports"
-import { leftOf } from "./left"
+} from "../application/ports.ts"
+import { leftOf } from "./left.ts"
 
 interface Row extends Omit<Sealed, "id"> {
   readonly scope: string
