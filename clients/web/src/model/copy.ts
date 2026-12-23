@@ -69,7 +69,7 @@ export function lookedAt(found: Looked): Copy {
  */
 export function letIn(copy: Copy, whole: Uint8Array, startsOver: boolean): Copy {
   if (copy.stage === "in" && startsOver) return stale(copy)
-  if (copy.stage !== "looked") return heard(copy, whole)
+  if (copy.stage !== "looked") return heard(copy, [whole])
   return {
     ...copy,
     stage: "in",
@@ -79,12 +79,12 @@ export function letIn(copy: Copy, whole: Uint8Array, startsOver: boolean): Copy 
 }
 
 /**
- * Something that the service has. It can come before the window is let in, and the whole
+ * What the service has. It can come before the window is let in, and the whole
  * thing may be older than it.
  */
-export function heard(copy: Copy, bytes: Uint8Array): Copy {
+export function heard(copy: Copy, pieces: readonly Uint8Array[]): Copy {
   if (copy.stage !== "looked" && copy.stage !== "in") return copy
-  return { ...copy, owed: [...copy.owed, bytes] }
+  return { ...copy, owed: [...copy.owed, ...pieces] }
 }
 
 /** What the copy on disk lacks. With more than `mostPieces` they are put together. */

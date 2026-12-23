@@ -189,12 +189,12 @@ class OpenCopy implements Copy {
   }
 
   heard(bytes: Uint8Array): void {
-    this.#set(heard(this.#copy, bytes.slice()))
+    this.#set(heard(this.#copy, [bytes.slice()]))
   }
 
   arrived(changes: readonly Uint8Array[]): number | undefined {
     const number = this.#number
-    this.#set(changes.reduce(heard, this.#copy))
+    this.#set(heard(this.#copy, changes))
     return number
   }
 

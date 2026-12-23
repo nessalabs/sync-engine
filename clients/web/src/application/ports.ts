@@ -149,7 +149,8 @@ export interface CopyAt extends Place {
  * Keeps sealed copies beside the unsent changes, in the same database, under the same
  * `forget`. When there is no room for a write, whole copies go first, those that were
  * looked at longest ago, and never the one that is written to. An unsent change is never
- * refused while there is a copy that could go.
+ * refused while there is a copy that could go. Copies that went stay gone when the write
+ * then fails, since they can be fetched again.
  */
 export interface CopyStore {
   /** Also makes the copy the last one to go. */

@@ -214,18 +214,26 @@ export function written(queue: Queue, step: DiskStep): Queue {
     const gone = [...step.arrived.map(({ id }) => id), ...step.dropped]
     for (const id of gone) disk.delete(id)
     for (const { id, reason } of step.refused) disk.set(id, reason)
-    const dropped = new Set([...queue.dropped].filter((id) => !gone.includes(id)))
-    const copies = new Map([...queue.copies].filter(([id]) => !gone.includes(id)))
-    const next = { ...queue, disk, dropped, copies }
+    const next = settling({ ...queue, disk })
     return isKept(next) ? without(next, "trouble") : next
   }
   for (const change of step.changes) disk.set(change.id, reasonOf(change))
-  return { ...without(queue, "trouble"), disk }
+  return settling({ ...without(queue, "trouble"), disk })
 }
 
 /** The disk didn't do the step. Changes may go out without it. */
 export function notWritten(queue: Queue, trouble: "full" | "failed"): Queue {
-  return queue.isForgotten ? queue : { ...queue, trouble }
+  return queue.isForgotten ? queue : settling({ ...queue, trouble })
+}
+
+/** After a step nothing is on its way to disk. How a change that isn't there went is moot. */
+function settling(queue: Queue): Queue {
+  const { disk, dropped, copies } = queue
+  return {
+    ...queue,
+    dropped: new Set([...dropped].filter((id) => disk.has(id))),
+    copies: new Map([...copies].filter(([id]) => disk.has(id))),
+  }
 }
 
 /** Whether everything would be as it is now after a restart, a refusal's reason too. */

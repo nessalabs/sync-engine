@@ -284,10 +284,22 @@ test("losing access deletes the copy, and no window brings it back", async () =>
 test("a refusal during a look wins", async () => {
   const [computer, server] = [new Computer(), new Server("secret")]
   const host = await joined(computer, server)
+  const look = computer.store.look.bind(computer.store)
+  let goOn = () => {}
+  computer.store.look = async (place, key) => {
+    const found = await look(place, key)
+    await new Promise<void>((go) => (goOn = go))
+    return found
+  }
   const looking = host.window.copy.look()
-  await host.window.copy.shutOut()
-  expect((await looking).pieces).toBeUndefined()
-  host.window.copy.letIn(host.looked, bytes("secret"))
+  await settle()
+  computer.store.look = look
+  const shuttingOut = host.window.copy.shutOut()
+  goOn()
+  const shown = await looking
+  expect(shown.pieces).toBeUndefined()
+  await shuttingOut
+  host.window.copy.letIn(shown, bytes("secret"))
   await quiet(host.window)
   expect((await onDisk(computer)).isThere).toBe(false)
 })
