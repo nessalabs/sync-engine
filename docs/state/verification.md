@@ -16,6 +16,8 @@ Publishing is newer than that checkpoint. `python3 scripts/verify-publishing.py`
 
 The shared log is newer too. `python3 scripts/verify-shared-log.py` breaks every call to the store and to access in the same six ways, once with a merge that can be read and once with Yjs, and checks that every change is there once and everybody has the same text. Seeded runs do the same with four people, somebody outside and the host. Its model is linked from [the log](shared-log.md). The same command carries a log to a room that numbers changes and starts over: the line is cut at each step, a unit test takes every order of the carrier's steps with small numbers, and 80 random runs end with the same text on both sides. That model is linked from [carrying it](shared-log-carry.md).
 
+The outbox for web clients is TypeScript, with its own tests: `npm ci && npm test` in `clients/web`. `e2e/kill.mjs` there kills a real Chromium while two windows write. Its model is linked from [unsent changes](outbox.md).
+
 Source checkpoint: `f2a05ef24fcff66df9d55e508539cec718e2d805`. The local macOS arm64 batch used isolated Rust 1.99.1 and passed all 20 commands: default/sqlite/transport/all-feature all-target tests, all-feature doctests, seven slice labs, generic record-server lab, artifact contract/transfer, wire-contract export, CI classifier tests, formatting, Clippy with warnings denied and warnings-denied Rustdoc.
 
 The four feature-matrix test commands passed 54 default, 101 SQLite, 58 transport and 115 all-feature cases; all-feature doctests passed four. These counts overlap across configurations; no failures or ignores were observed. See [exact commands and outcomes](../../verification/state-models/execution.json).

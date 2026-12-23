@@ -1,0 +1,135 @@
+/**
+ * Kills a real Chromium again and again while two of its windows keep writing, and checks
+ * that every change a window had handed out as kept is there afterwards, once and in order.
+ *
+ *   npm run build && node e2e/kill.mjs [rounds]
+ *
+ * Needs `playwright` and its Chromium. The profile is a new folder that is deleted.
+ */
+import { execFileSync } from "node:child_process"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { createServer } from "node:http"
+import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+const { chromium } = createRequire(import.meta.url)("playwright")
+const rounds = Number(process.argv[2] ?? 20)
+const dist = new URL("../dist/", import.meta.url)
+
+const page = `<!doctype html><script type="module">
+import { indexedDbOutboxStore, outboxes, webLockMakers } from "/dist/index.js"
+const mask = async (bytes) => bytes.map((byte) => byte ^ 0x55)
+const all = outboxes({ store: indexedDbOutboxStore(), makers: webLockMakers() })
+const box = await all.open({ scope: "ana", stream: "page" })
+await box.unlock({ key: "k", seal: mask, open: mask })
+const told = new Set()
+const text = (bytes) => new TextDecoder().decode(bytes)
+const names = () => box.view().unsent.map(({ bytes }) => text(bytes))
+globalThis.names = names
+globalThis.clear = async () => {
+  for (let batch = box.next(1e9); batch; batch = box.next(1e9)) box.answered(batch)
+  return await box.close()
+}
+globalThis.write = async (name) => {
+  for (let count = 0; ; count += 1) {
+    box.add(new TextEncoder().encode(name + ":" + count))
+    const batch = box.view().trouble ? undefined : box.next(1e9)
+    if (batch) {
+      const news = batch.changes.map(({ bytes }) => text(bytes)).filter((one) => !told.has(one))
+      for (const one of news) told.add(one)
+      if (news.length) void fetch("/kept", { method: "POST", body: JSON.stringify(news) })
+      box.unanswered(batch)
+    }
+    await new Promise((go) => setTimeout(go, count % 3))
+  }
+}
+globalThis.isReady = true
+</script>`
+
+const kept = new Set()
+const server = createServer(async (request, response) => {
+  if (request.url === "/kept") {
+    let body = ""
+    try {
+      for await (const part of request) body += part
+    } catch {
+      return // The browser was killed while it told.
+    }
+    for (const name of JSON.parse(body)) kept.add(name)
+    return response.end()
+  }
+  if (!request.url.startsWith("/dist/")) {
+    return response.setHeader("content-type", "text/html").end(page)
+  }
+  response.setHeader("content-type", "text/javascript")
+  response.end(await readFile(new URL(request.url.slice("/dist/".length), dist)))
+})
+await new Promise((ready) => server.listen(0, "127.0.0.1", ready))
+const url = `http://127.0.0.1:${server.address().port}/`
+const profile = await mkdtemp(join(tmpdir(), "nessa-outbox-"))
+
+async function browser() {
+  const context = await chromium.launchPersistentContext(profile)
+  const open = async () => {
+    const window = await context.newPage()
+    await window.goto(url)
+    await window.waitForFunction(() => globalThis.isReady)
+    return window
+  }
+  return { context, open }
+}
+
+/** The browser and everything it started, all at once. */
+function kill() {
+  const all = execFileSync("ps", ["-eo", "pid,args"], { encoding: "utf8" })
+  for (const line of all.split("\n")) {
+    if (!line.includes(`--user-data-dir=${profile}`)) continue
+    try {
+      process.kill(Number(line.trim().split(" ")[0]), "SIGKILL")
+    } catch {
+      // It ended with the one before.
+    }
+  }
+}
+
+let checked = 0
+try {
+  for (let round = 0; round < rounds; round += 1) {
+    kept.clear()
+    const first = await browser()
+    for (const name of ["a", "b"]) {
+      const window = await first.open()
+      window.evaluate((who) => globalThis.write(who), `${name}${round}`).catch(() => {})
+    }
+    await new Promise((go) => setTimeout(go, 150 + ((round * 37) % 300)))
+    kill()
+    await first.context.close().catch(() => {})
+    const reported = [...kept]
+    if (reported.length === 0) throw new Error("nothing was kept")
+
+    const second = await browser()
+    const window = await second.open()
+    const found = await window.evaluate(() => globalThis.names())
+    const lost = reported.filter((name) => !found.includes(name))
+    if (lost.length > 0) throw new Error(`round ${round} lost ${lost.join(" ")}`)
+    if (new Set(found).size !== found.length)
+      throw new Error(`round ${round} has some twice`)
+    for (const name of ["a", "b"]) {
+      const counts = found
+        .filter((one) => one.startsWith(name))
+        .map((one) => Number(one.split(":")[1]))
+      if (counts.some((count, index) => count !== index)) {
+        throw new Error(`round ${round}: ${name} is out of order: ${counts.join(" ")}`)
+      }
+    }
+    checked += reported.length
+    if (!(await window.evaluate(() => globalThis.clear()))) throw new Error("not cleared")
+    await second.context.close()
+  }
+  console.log(JSON.stringify({ ok: true, rounds, checked }))
+} finally {
+  kill()
+  server.close()
+  await rm(profile, { recursive: true, force: true })
+}

@@ -257,5 +257,26 @@
     "rule": "NothingForgotten",
     "from": "mirror' = {} /\\ unfit' = \"copy\"",
     "to": "mirror' = {} /\\ unfit' = \"no\""
+  },
+  {
+    "owner": "outbox",
+    "name": "send-before-it-is-on-disk",
+    "rule": "DiskFirst",
+    "from": "MaySend(w, id) == id \\in known[w] \\/ trouble[w]",
+    "to": "MaySend(w, id) == TRUE"
+  },
+  {
+    "owner": "outbox",
+    "name": "clear-what-has-no-answer",
+    "rule": "KeptIsSafe",
+    "from": "MayClear(w, id) == id \\notin Ids(mem[w]) \\cup Ids(asides[w])",
+    "to": "MayClear(w, id) == id \\in Ids(Front(mem[w], out[w]))"
+  },
+  {
+    "owner": "outbox",
+    "name": "take-from-a-living-window",
+    "rule": "OneHolder",
+    "from": "IsGone(w, v) == v # w /\\ (at[v] = \"dead\" \\/ Blind)",
+    "to": "IsGone(w, v) == v # w"
   }
 ]

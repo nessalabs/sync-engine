@@ -39,6 +39,7 @@ flowchart TD
 | Compose storage, networking and UI | [Adapters](adapters.md), [network](network.md), [host examples](host.md) |
 | Publish to a remote shelf | [One item](published-item.md), [turning on and off](publishing-run.md), [reading it elsewhere](shelf-read.md) |
 | Share a log between writers | [The log](shared-log.md), [carrying it to a room](shared-log-carry.md) |
+| Keep a window's unsent changes | [Unsent changes](outbox.md) |
 | Bound allocations and find owners | [Bounds](bounds.md), [feature inventory](inventory.md) |
 | Evaluate current evidence | [Verification](verification.md) |
 

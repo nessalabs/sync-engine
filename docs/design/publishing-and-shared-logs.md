@@ -364,7 +364,7 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | [`SharedLog`](../state/tla/SharedLog.tla) | Two people, one agent request, two sessions, a saved copy and the host's facts | 74,518 |
 | [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, a replacement, and a log that goes back | 1,790. Five wider runs, up to 25,070 |
 
-`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 51 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
+`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them, the [outbox's](outbox.md) and 57 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 

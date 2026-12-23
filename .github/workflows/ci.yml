@@ -68,6 +68,19 @@ jobs:
           cargo +stable test --locked --no-default-features --features shared_log --lib
           cargo +stable test --locked --all-features --all-targets
           cargo +stable test --locked --all-features --doc
+      - uses: actions/setup-node@v6
+        if: steps.changes.outputs.rust != 'false'
+        with:
+          node-version: 22
+      - name: Outbox for web clients
+        if: steps.changes.outputs.rust != 'false'
+        working-directory: clients/web
+        run: |
+          npm ci --ignore-scripts
+          npm run check
+          npm run format
+          npm test
+          npm run build
       - name: Slice 1 two-device lab
         if: steps.changes.outputs.rust != 'false'
         run: ./scripts/verify-slice-1
