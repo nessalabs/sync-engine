@@ -29,20 +29,20 @@ To show the thing, a window puts the pieces and all unsent changes together.
 
 - **Look before asking.** Every drop gives the place a new number, and a write with an older one is refused. The window reads the number before it asks the service. If access ends after the service answered, somebody's drop comes after that reading, so what this window got can't be written any more. A number read after the answer could already be the next copy's.
 - **An answered change becomes a piece in the transaction that clears it.** There is no moment at which it is in neither place.
-- **It becomes a piece only of the copy that the window knew when the answer came.** The disk can be late. If the copy was dropped or started over meanwhile, the next one may be of a thing that never had this change.
+- **It becomes a piece only of the copy that the window knew when the answer came.** The disk can be late. If the copy was dropped or started over meanwhile, the next one may be of a thing that never had this change. A window that sends before it ever looked knows no copy, and its change joins whichever is there.
 - **A window also writes its own answered changes.** When the answer came there may have been no copy that the disk could add them to, and a window can't know that for sure. So a change can be there twice, until the pieces are merged.
 - **Only an answer to the newest look counts.** The service may say yes, refuse, and only then may its first answer arrive.
 - **What arrives while the service is asked is kept too.** The whole thing may have been read before it.
 - **A merge deletes only the pieces it read.** Others may have come meanwhile.
 - **A copy that can't be opened isn't shown.** The next time the service lets the window in, the whole thing takes its place, under a new number.
 - **Only a real refusal by the service drops a copy.** A connection that failed says nothing about access. A drop is tried again until the disk does it, for as long as the window is open.
-- **Unsent changes come first.** When there is no room, whole copies go, those that were looked at longest ago before others. A copy can be fetched again.
+- **Unsent changes come first.** When there is no room, also to clear what was answered, whole copies go, those that were looked at longest ago before others. A copy can be fetched again.
 
 What is heard within half a second is written as one piece. Past fifty pieces they are merged, and also after the whole thing was added to a copy that was there.
 
 ## What the host has to do
 
-1. `look()`, show what it answers, then ask the service. Again before each time it asks, also after a lost connection.
+1. `look()`, show what it answers, then ask the service. Again before each time it asks, also after a lost connection. Before that, call `unanswered` for a batch that is still out: an answer or a change from an earlier connection doesn't count for the new one.
 2. `letIn(shown, whole)` with what `look()` returned and exactly what the service gave. Unsent changes are shown on top, and never go in here. With `startsOver` when the thing isn't what it was, for example because the service was put back to an older time.
 3. Give every change that comes in to `heard`, and the copy to the outbox: `box.answered(batch, copy)`.
 4. `shutOut()` when the service refuses this person, also while the thing is open.

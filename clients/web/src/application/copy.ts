@@ -155,6 +155,9 @@ class OpenCopy implements Copy {
 
   async look(): Promise<Shown> {
     if (this.#closed !== undefined) throw new Error("the copy is closed")
+    this.#shown = undefined
+    // What it heard before the connection was lost isn't anywhere else on this computer.
+    await this.#flush()
     const turn = this.#leave()
     await this.#writing
     await this.#dropping
@@ -212,11 +215,16 @@ class OpenCopy implements Copy {
     return this.#closed
   }
 
-  async #close(): Promise<boolean> {
+  /** Writes what is owed now, once. */
+  async #flush(): Promise<void> {
     await this.#writing
     this.#stopWaiting()
     this.#start()
     await this.#writing
+  }
+
+  async #close(): Promise<boolean> {
+    await this.#flush()
     const { isWhole } = this.view()
     this.#leave()
     return isWhole

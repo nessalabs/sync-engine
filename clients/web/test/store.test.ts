@@ -125,6 +125,31 @@ test("copies go when the disk itself is full", async () => {
   }
 })
 
+test("a full disk clears what arrived, and opens a copy still", async () => {
+  const store = indexedDbOutboxStore({ factory: new IDBFactory() })
+  for (const stream of ["other", "page"]) {
+    const at = { place: { scope: "ana", stream }, key: "k", pass: 0, number: 0 }
+    await store.begin(at, sized(stream, 5), false)
+  }
+  await store.put(claim, [sized("a", 1)])
+  const { add, put } = IDBObjectStore.prototype
+  const full = () => {
+    throw new DOMException("no room", "QuotaExceededError")
+  }
+  try {
+    IDBObjectStore.prototype.put = full
+    expect((await store.look(page, "k")).pieces).toHaveLength(1)
+    IDBObjectStore.prototype.put = put
+    IDBObjectStore.prototype.add = full
+    const arrived = [{ id: "a" }]
+    expect(await store.settle(claim, { arrived, dropped: [], refused: [] })).toBe("done")
+  } finally {
+    Object.assign(IDBObjectStore.prototype, { add, put })
+  }
+  expect((await store.read(page, "k")).kept).toEqual([])
+  expect(await store.copies()).toEqual([])
+})
+
 test("a write that breaks halfway leaves nothing", async () => {
   const store = indexedDbOutboxStore({ factory: new IDBFactory() })
   const broken = { id: "b", sealed: (() => {}) as unknown as Uint8Array }

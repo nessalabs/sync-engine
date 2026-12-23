@@ -115,7 +115,7 @@ export function indexedDbOutboxStore({
       try {
         return await work()
       } catch (error) {
-        if ((error as Partial<Error> | null)?.name !== "QuotaExceededError") throw error
+        if (!isFull(error)) throw error
         if (!(await run("readwrite", (use) => dropOldest(use, own)))) return full
       }
     }
@@ -225,28 +225,30 @@ export function indexedDbOutboxStore({
         }),
       ),
     settle: (claim, { arrived, dropped, refused }) =>
-      claimed<StoreAnswer>(claim, async (use) => {
-        const changes = use(CHANGES)
-        const copy = await copyOf(use, claim.place, claim.key)
-        let bytes = copy.bytes
-        const gone = [...arrived, ...dropped.map((id) => ({ id, copy: -1 }))]
-        for (const { id, copy: number = copy.number } of gone) {
-          const row = await rowOf(changes, id)
-          if (row?.order === undefined) continue
-          await answer(changes.delete(row.order))
-          const { scope, stream, key, sealed } = row
-          if (copy.isThere && number === copy.number) {
-            await answer(use(PIECES).add({ id, scope, stream, key, sealed }))
-            bytes += sealed.length
-          } else await counted(use, -sealed.length)
-        }
-        if (bytes > copy.bytes) await write(use, { ...copy, bytes })
-        for (const { id, reason } of refused) {
-          const row = await rowOf(changes, id)
-          if (row !== undefined) await answer(changes.put({ ...row, reason }))
-        }
-        return "done"
-      }),
+      withRoom<StoreAnswer>("full", () =>
+        claimed<StoreAnswer>(claim, async (use) => {
+          const changes = use(CHANGES)
+          const copy = await copyOf(use, claim.place, claim.key)
+          let bytes = copy.bytes
+          const gone = [...arrived, ...dropped.map((id) => ({ id, copy: -1 }))]
+          for (const { id, copy: number = copy.number } of gone) {
+            const row = await rowOf(changes, id)
+            if (row?.order === undefined) continue
+            await answer(changes.delete(row.order))
+            const { scope, stream, key, sealed } = row
+            if (copy.isThere && number === copy.number) {
+              await answer(use(PIECES).add({ id, scope, stream, key, sealed }))
+              bytes += sealed.length
+            } else await counted(use, -sealed.length)
+          }
+          if (bytes > copy.bytes) await write(use, { ...copy, bytes })
+          for (const { id, reason } of refused) {
+            const row = await rowOf(changes, id)
+            if (row !== undefined) await answer(changes.put({ ...row, reason }))
+          }
+          return "done"
+        }),
+      ),
     left: () =>
       run("readonly", async (use) =>
         leftOf((await answer(use(CHANGES).getAll())) as Row[]),
@@ -270,22 +272,35 @@ export function indexedDbOutboxStore({
         const pass = await passOf(use(SCOPES), scope)
         await answer(use(SCOPES).put(pass + 1, scope))
       }),
-    look: (place, key) =>
-      run("readwrite", async (use) => {
-        const { scope, stream } = place
-        const copy = await copyOf(use, place, key)
-        if (copy.isThere) await write(use, { ...copy, used: await nextUse(use) })
-        const where = [scope, stream, key]
-        const pieces: PieceRow[] = await answer(use(PIECES).index(BY_PLACE).getAll(where))
-        const rows: Row[] = await answer(use(CHANGES).index(BY_PLACE).getAll(where))
-        rows.sort((one, other) => (one.order ?? 0) - (other.order ?? 0))
-        return {
-          pass: await passOf(use(SCOPES), scope),
-          number: copy.number,
-          pieces: copy.isThere ? pieces.map(sealed) : undefined,
-          unsent: rows.filter(({ reason }) => reason === undefined).map(sealed),
-        }
-      }),
+    async look(place, key) {
+      const found = (isCounted: boolean) =>
+        run(isCounted ? "readwrite" : "readonly", async (use) => {
+          const { scope, stream } = place
+          const copy = await copyOf(use, place, key)
+          if (copy.isThere && isCounted) {
+            await write(use, { ...copy, used: await nextUse(use) })
+          }
+          const where = [scope, stream, key]
+          const pieces: PieceRow[] = await answer(
+            use(PIECES).index(BY_PLACE).getAll(where),
+          )
+          const rows: Row[] = await answer(use(CHANGES).index(BY_PLACE).getAll(where))
+          rows.sort((one, other) => (one.order ?? 0) - (other.order ?? 0))
+          return {
+            pass: await passOf(use(SCOPES), scope),
+            number: copy.number,
+            pieces: copy.isThere ? pieces.map(sealed) : undefined,
+            unsent: rows.filter(({ reason }) => reason === undefined).map(sealed),
+          }
+        })
+      try {
+        return await found(true)
+      } catch (error) {
+        // A full disk can still be read.
+        if (!isFull(error)) throw error
+        return await found(false)
+      }
+    },
     begin: (claim, whole, startsOver) =>
       add(claim, whole, startsOver ? "over" : [], true),
     keep: (claim, piece, instead = []) => add(claim, piece, instead, false),
@@ -301,6 +316,11 @@ export function indexedDbOutboxStore({
           .map(({ scope, stream, key }) => ({ scope, stream, key }))
       }),
   }
+}
+
+/** Whether the disk itself has no room. */
+function isFull(error: unknown): boolean {
+  return (error as Partial<Error> | null)?.name === "QuotaExceededError"
 }
 
 /** Opens the database once, and again after it was closed from outside. */

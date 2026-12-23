@@ -42,6 +42,8 @@ After a restart, `all.left()` names what still has something to send.
 A sealed copy of what the service gave, for things made of pieces that merge in any order, such as Yjs documents. [How it works](../../docs/design/local-copy.md).
 
 ```ts
+import { copies } from "@nessalabs/nessa-sync-web"
+
 const store = indexedDbOutboxStore() // the same one as above
 const kept = copies({ store })
 const copy = kept.open(box.place, lock, (pieces) => Y.mergeUpdates([...pieces]))

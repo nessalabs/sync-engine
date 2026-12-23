@@ -104,8 +104,9 @@ export interface OutboxStore {
    * Clears what arrived and what was dropped, and marks what was refused. Where there is a
    * copy of the claim's place and key, a change that arrived becomes a piece of it, under
    * its id, unless it names another copy's number: that copy went, and the new one may be
-   * of a thing that never had the change. Ids that aren't there are passed over. Never
-   * "full" or "taken": what arrived or was refused is so whoever has it.
+   * of a thing that never had the change. Ids that aren't there are passed over. On a full
+   * disk copies go first, and it is only "full" when that didn't help. Never "taken": what
+   * arrived or was refused is so whoever has it.
    */
   settle(claim: Claim, settled: Settled): Promise<StoreAnswer>
   /** What there is, for all places. */

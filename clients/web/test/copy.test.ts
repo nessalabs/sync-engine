@@ -366,6 +366,32 @@ test("what arrived for a copy that was replaced isn't in the new one", async () 
   })
 })
 
+test("what was heard before a lost connection is written before the next look", async () => {
+  const [computer, server] = [new Computer(), new Server("old")]
+  const host = await joined(computer, server)
+  host.window.copy.heard(packed(["news"]))
+  await host.look()
+  expect(host.shown).toEqual(new Set(["old", "news"]))
+})
+
+test("an answer after a refusal adds nothing to somebody else's new copy", async () => {
+  const [computer, server] = [new Computer(), new Server("old")]
+  const [host, other] = [await joined(computer, server), await looked(computer, server)]
+  host.type("mine")
+  await quiet(host.window)
+  const batch = host.window.box.next(9)!
+  await host.window.copy.shutOut()
+  await other.look()
+  await other.join()
+  await quiet(other.window)
+  host.window.box.answered(batch, host.window.copy)
+  await quiet(host.window)
+  expect(await onDisk(computer)).toMatchObject({
+    copy: new Set(["old"]),
+    unsent: new Set(),
+  })
+})
+
 test("the copy is deleted however often the disk fails first", async () => {
   const [computer, server] = [new Computer(), new Server()]
   const host = await joined(computer, server)
