@@ -58,7 +58,7 @@ What is heard within half a second is written as one piece. Past fifty pieces th
 
 | Check | What it covers |
 | --- | --- |
-| [`LocalCopy`](../state/tla/LocalCopy.tla) | Windows that look, are let in, refused and die, a write that lands late, answers, refused changes, merging, starting over, and copies that go to make room. 2,036 states, and 1,419,784 in the largest of four wider runs, with seven planted faults |
+| [`LocalCopy`](../state/tla/LocalCopy.tla) | Windows that look, are let in, refused and die, a write that lands late, answers, refused changes, merging, starting over, and copies that go to make room. 1,083 states, and 1,419,784 in the largest of four wider runs, with seven planted faults |
 | `test/copy.test.ts` | Every call to the disk broken in five ways, and seeded runs with up to three windows while access comes and goes. `SEEDS` chooses how many |
 | `checkStore` | What a store must do |
 | `e2e/kill.mjs` | A real Chromium, killed again and again while a window writes a copy |

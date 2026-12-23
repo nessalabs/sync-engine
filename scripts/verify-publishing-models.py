@@ -47,10 +47,10 @@ WIDER = [
     ("outbox", {"Windows": "{1, 2, 3}", "MaxForgets": 1, "Bad": "{1}", "LooksAgain": "TRUE"}, []),
     ("outbox", {"Windows": "{1, 2, 3}", "Changes": 3}, []),
     ("outbox", {"Blind": "TRUE", "Bad": "{1}", "LooksAgain": "TRUE"}, []),
-    ("local-copy", {"Windows": "{1, 2}"}, []),
-    ("local-copy", {"Windows": "{1, 2}", "Changes": 2, "MaxTurns": 0, "Late": "FALSE"}, []),
-    ("local-copy", {"Windows": "{1, 2}", "MaxTurns": 0, "MaxClears": 1}, []),
-    ("local-copy", {"Windows": "{1, 2}", "MaxTurns": 1, "MaxClears": 2, "Late": "FALSE"}, []),
+    ("local-copy", {"Windows": "{1, 2}", "Late": "TRUE"}, []),
+    ("local-copy", {"Windows": "{1, 2}", "Changes": 2, "MaxTurns": 0}, []),
+    ("local-copy", {"Windows": "{1, 2}", "MaxTurns": 0, "MaxClears": 1, "Late": "TRUE"}, []),
+    ("local-copy", {"Windows": "{1, 2}", "MaxTurns": 1, "MaxClears": 2}, []),
 ]
 
 

@@ -3,9 +3,9 @@ id: "outbox"
 title: "Keep unsent changes on the sender's disk"
 kind: "statechart"
 status: "implemented"
-summary: "A window writes each change to its own disk before it is sent, or
-  says that it can't, and clears it only once it was answered. What a dead window left is taken over
-  whole."
+summary: "A window writes each change to its own disk before it is sent, or says
+  that it can't, and clears it only once it was answered. What a dead window
+  left is taken over whole."
 parent: "sync"
 sources:
   [
@@ -14,15 +14,15 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/outbox.md"
   ]
-sourceRevision: "aef41a2f8a519ef89612f1fa37eec71a7b094cd5"
+sourceRevision: "32c0207771f19f66517e1e81d6acac8213f8e66e"
 diagramLinks: {}
 model:
   spec: tla/Outbox.tla
   config: tla/Outbox.cfg
 modelCheck:
-  sourceRevision: "17b47f30535e8e01fb6224a8856e89d6f1a17a71"
+  sourceRevision: "32c0207771f19f66517e1e81d6acac8213f8e66e"
   checker: tlc-1.7.4
-  date: 2026-12-23T01:19:58.466Z
+  date: 2026-12-23T02:12:58.088Z
   config: tla/Outbox.cfg
   modelDigest: 1d3f3aa29a90b4284a782e119098ca5a026f85f03abb12e8fb964b8a65741818
   states: 1882

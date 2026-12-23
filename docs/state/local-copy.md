@@ -13,7 +13,7 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/local-copy.md"
   ]
-sourceRevision: "SOURCE"
+sourceRevision: "32c0207771f19f66517e1e81d6acac8213f8e66e"
 diagramLinks: {}
 model:
   spec: tla/LocalCopy.tla

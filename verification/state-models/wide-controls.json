@@ -268,7 +268,8 @@
     "name": "write-to-a-copy-that-was-dropped",
     "rule": "RefusedStaysGone",
     "bounds": {
-      "Windows": "{1, 2}"
+      "Windows": "{1, 2}",
+      "Late": "TRUE"
     },
     "from": "IsCurrent(o) == o.cur",
     "to": "IsCurrent(o) == TRUE"
@@ -278,7 +279,8 @@
     "name": "read-the-number-after-asking",
     "rule": "RefusedStaysGone",
     "bounds": {
-      "Windows": "{1, 2}"
+      "Windows": "{1, 2}",
+      "Late": "TRUE"
     },
     "from": "NumberBeforeAsking(w) == cur[w]",
     "to": "NumberBeforeAsking(w) == TRUE"
@@ -290,8 +292,7 @@
     "bounds": {
       "Windows": "{1, 2}",
       "Changes": 2,
-      "MaxTurns": 0,
-      "Late": "FALSE"
+      "MaxTurns": 0
     },
     "from": "(@ \\ o.from) \\cup {piece}",
     "to": "{piece}"
@@ -302,8 +303,7 @@
     "rule": "CopyIsWhole",
     "bounds": {
       "Windows": "{1, 2}",
-      "MaxTurns": 0,
-      "Late": "FALSE"
+      "MaxTurns": 0
     },
     "from": "Given(w) == log",
     "to": "Given(w) == {}"
