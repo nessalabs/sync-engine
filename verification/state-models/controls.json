@@ -278,5 +278,26 @@
     "rule": "OneHolder",
     "from": "IsGone(w, v) == v # w /\\ (at[v] = \"dead\" \\/ Blind)",
     "to": "IsGone(w, v) == v # w"
+  },
+  {
+    "owner": "local-copy",
+    "name": "delete-an-answered-change",
+    "rule": "TypedStays",
+    "from": "IF disk.has THEN {[ids |-> {id}, met |-> Own]} ELSE {}",
+    "to": "{}"
+  },
+  {
+    "owner": "local-copy",
+    "name": "leave-an-answer-to-a-copy-that-is-not-there",
+    "rule": "CopyIsWhole",
+    "from": "IF done[w] /\\ id \\in disk.unsent THEN {} ELSE {id}",
+    "to": "{}"
+  },
+  {
+    "owner": "local-copy",
+    "name": "put-unsent-changes-in-the-copy",
+    "rule": "OnlyWhatTheServiceHas",
+    "from": "Given(w) == log",
+    "to": "Given(w) == log \\cup disk.unsent"
   }
 ]

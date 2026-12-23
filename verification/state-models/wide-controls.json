@@ -262,5 +262,50 @@
     },
     "from": "Place(w) == Max(taken[w], out[w])",
     "to": "Place(w) == out[w]"
+  },
+  {
+    "owner": "local-copy",
+    "name": "write-to-a-copy-that-was-dropped",
+    "rule": "RefusedStaysGone",
+    "bounds": {
+      "Windows": "{1, 2}",
+      "Late": "TRUE"
+    },
+    "from": "IsCurrent(o) == o.cur",
+    "to": "IsCurrent(o) == TRUE"
+  },
+  {
+    "owner": "local-copy",
+    "name": "read-the-number-after-asking",
+    "rule": "RefusedStaysGone",
+    "bounds": {
+      "Windows": "{1, 2}",
+      "Late": "TRUE"
+    },
+    "from": "NumberBeforeAsking(w) == cur[w]",
+    "to": "NumberBeforeAsking(w) == TRUE"
+  },
+  {
+    "owner": "local-copy",
+    "name": "merge-away-a-piece-that-was-not-read",
+    "rule": "TypedStays",
+    "bounds": {
+      "Windows": "{1, 2}",
+      "Changes": 2,
+      "MaxTurns": 0
+    },
+    "from": "(@ \\ o.from) \\cup {piece}",
+    "to": "{piece}"
+  },
+  {
+    "owner": "local-copy",
+    "name": "begin-without-the-whole-thing",
+    "rule": "CopyIsWhole",
+    "bounds": {
+      "Windows": "{1, 2}",
+      "MaxTurns": 0
+    },
+    "from": "Given(w) == log",
+    "to": "Given(w) == {}"
   }
 ]

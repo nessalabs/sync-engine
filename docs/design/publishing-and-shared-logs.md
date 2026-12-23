@@ -318,11 +318,12 @@ The room's messages, its keys, how long to wait, and moving a page between publi
 
 A restored backup or a power cut can put the log back to an earlier moment. The room may still have what the log sent it after that, and people outside typed on top of it.
 
-- **The host brings back its own changes as `Outside::Several`.** The room says who sent a change. One from the host's own account is `Several`, as a saved copy is. One from anybody else is `One`, and is refused under a number from here.
+- **The host brings back its own changes as `Outside::Several`.** The room says who sent a change. One from the host's own account is `Several`, as a saved copy is. One from anybody else is `One`, and is refused under a number from here. The owner may also type outside, for example on the web, and that comes from the same account. A host tries `One` first there and `Several` only when that is refused, or the number the owner types under would belong to nobody.
 - **`Several` may use numbers the log doesn't know, and known ones with more text than the log has.** Both are what the log lost. Refusing them would also lose everything typed on top. Only the numbers given out in this session are refused. A change leaves a session after the log has it, so more text under those is never ours.
 - **`LogStore` never gives out a number twice**, also after it went back. It draws them at random, because a counter goes back too. Two texts under one number can't be brought together.
 - **No session outlives it.** A session number goes back too, so an old session could pass for the new one. The host puts a store back while nothing runs on it, or refuses every session from before.
 - Nobody holds a number that came back this way, so nobody can write under it. Everyone gets a new number when they join.
+- **What the host keeps in another database doesn't go back with the log.** If it has a newer version of the text there and types that in again, it does so under a new number, and the room then has the text twice. A host has to notice that its log went back, and bring in what the room has before it compares.
 
 This gives whoever may save a copy for the room one more way to do harm. They could put text under the number of somebody here who is offline with unsent typing, and that typing would then be ignored. They have to be someone who may edit, and it needs a copy made by hand.
 

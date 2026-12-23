@@ -32,8 +32,9 @@ type Disk = ReadonlyMap<string, string | undefined>
 export type DiskStep =
   | {
       readonly do: "settle"
-      readonly clear: readonly string[]
-      readonly mark: readonly Aside[]
+      readonly arrived: readonly string[]
+      readonly dropped: readonly string[]
+      readonly refused: readonly Aside[]
     }
   | { readonly do: "put"; readonly changes: readonly (Change | Aside)[] }
 
@@ -50,6 +51,8 @@ export interface Queue {
   readonly isForgotten: boolean
   readonly batches: number
   readonly disk: Disk
+  /** Refused changes that the person has seen. Anything else that goes has arrived. */
+  readonly dropped: ReadonlySet<string>
 }
 
 export const lockedQueue: Queue = {
@@ -60,6 +63,7 @@ export const lockedQueue: Queue = {
   isForgotten: false,
   batches: 0,
   disk: new Map(),
+  dropped: new Set(),
 }
 
 export function added(queue: Queue, change: Change): Queue {
@@ -155,7 +159,12 @@ export function givenUp(queue: Queue, reason: string): Queue {
 
 /** The person has seen these refused changes. */
 export function dropped(queue: Queue, ids: readonly string[]): Queue {
-  return { ...queue, aside: queue.aside.filter(({ id }) => !ids.includes(id)) }
+  const seen = queue.aside.filter(({ id }) => ids.includes(id)).map(({ id }) => id)
+  return {
+    ...queue,
+    aside: queue.aside.filter(({ id }) => !ids.includes(id)),
+    dropped: new Set([...queue.dropped, ...seen]),
+  }
 }
 
 /** Everything of this scope was deleted. Nothing is kept or handed out any more. */
@@ -174,10 +183,14 @@ export function diskStep(queue: Queue): DiskStep | undefined {
   const wanted: readonly (Change | Aside)[] = [...queue.aside, ...queue.unsent]
   const ids = new Set(wanted.map(({ id }) => id))
   const clear = [...queue.disk.keys()].filter((id) => !ids.has(id))
-  const mark = queue.aside.filter(
+  const refused = queue.aside.filter(
     ({ id, reason }) => queue.disk.has(id) && queue.disk.get(id) !== reason,
   )
-  if (clear.length > 0 || mark.length > 0) return { do: "settle", clear, mark }
+  if (clear.length > 0 || refused.length > 0) {
+    const isDropped = (id: string) => queue.dropped.has(id)
+    const arrived = clear.filter((id) => !isDropped(id))
+    return { do: "settle", arrived, dropped: clear.filter(isDropped), refused }
+  }
   const changes = wanted.filter(({ id }) => !queue.disk.has(id))
   return changes.length > 0 ? { do: "put", changes } : undefined
 }
@@ -187,9 +200,10 @@ export function written(queue: Queue, step: DiskStep): Queue {
   if (queue.isForgotten) return queue
   const disk = new Map(queue.disk)
   if (step.do === "settle") {
-    for (const id of step.clear) disk.delete(id)
-    for (const { id, reason } of step.mark) disk.set(id, reason)
-    const next = { ...queue, disk }
+    for (const id of [...step.arrived, ...step.dropped]) disk.delete(id)
+    for (const { id, reason } of step.refused) disk.set(id, reason)
+    const dropped = new Set([...queue.dropped].filter((id) => !step.dropped.includes(id)))
+    const next = { ...queue, disk, dropped }
     return isKept(next) ? without(next, "trouble") : next
   }
   for (const change of step.changes) disk.set(change.id, reasonOf(change))

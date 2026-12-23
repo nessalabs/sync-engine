@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the publishing, shared log and outbox models, wider bounds and their controls with pinned TLC."""
+"""Check the publishing, shared log, outbox and local copy models, wider bounds and their controls with pinned TLC."""
 import argparse
 import concurrent.futures
 import hashlib
@@ -19,6 +19,7 @@ OWNERS = {
     "shared-log": "SharedLog",
     "shared-log-carry": "SharedLogCarry",
     "outbox": "Outbox",
+    "local-copy": "LocalCopy",
 }
 WIDER = [
     (
@@ -46,6 +47,10 @@ WIDER = [
     ("outbox", {"Windows": "{1, 2, 3}", "MaxForgets": 1, "Bad": "{1}", "LooksAgain": "TRUE"}, []),
     ("outbox", {"Windows": "{1, 2, 3}", "Changes": 3}, []),
     ("outbox", {"Blind": "TRUE", "Bad": "{1}", "LooksAgain": "TRUE"}, []),
+    ("local-copy", {"Windows": "{1, 2}", "Late": "TRUE"}, []),
+    ("local-copy", {"Windows": "{1, 2}", "Changes": 2, "MaxTurns": 0}, []),
+    ("local-copy", {"Windows": "{1, 2}", "MaxTurns": 0, "MaxClears": 1, "Late": "TRUE"}, []),
+    ("local-copy", {"Windows": "{1, 2}", "MaxTurns": 1, "MaxClears": 2}, []),
 ]
 
 

@@ -1,6 +1,6 @@
-import { IDBFactory } from "fake-indexeddb"
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb"
 import { describe, expect, test } from "vitest"
-import { indexedDbOutboxStore, type Claim } from "../src/index.ts"
+import { indexedDbOutboxStore, type Claim, type CopyClaim } from "../src/index.ts"
 import { checkStore, memoryOutboxStore } from "../src/testing.ts"
 import { page } from "./world.ts"
 
@@ -28,11 +28,47 @@ describe.each([
     expect(await store.put(claim, [sized("b", 1), sized("c", 4)])).toBe("full")
     expect((await store.read(page, "k")).kept).toHaveLength(1)
     expect(await store.put(claim, [sized("a", 6), sized("b", 4)])).toBe("done")
-    await store.settle(claim, ["a", "a"], [])
+    await store.settle(claim, { arrived: ["a", "a"], dropped: [], refused: [] })
     expect(await store.put(claim, [sized("c", 7)])).toBe("full")
     expect(await store.put(claim, [sized("c", 6)])).toBe("done")
     await store.forget("ana")
     expect(await store.put({ ...claim, pass: 1 }, [sized("d", 10)])).toBe("done")
+  })
+
+  test("drops the copy that was looked at longest ago when it needs room", async () => {
+    const store = made(20)
+    const at = (stream: string) => ({ scope: "ana", stream })
+    const claimOf = (stream: string): CopyClaim => ({
+      place: at(stream),
+      key: "k",
+      pass: 0,
+      number: 0,
+    })
+    const names = async () => (await store.copies()).map(({ stream }) => stream).sort()
+    for (const name of ["one", "two", "three"]) {
+      await store.begin(claimOf(name), sized(name, 6), false)
+    }
+    await store.look(at("one"), "k")
+    expect((await store.keep(claimOf("three"), sized("more", 6))).answer).toBe("done")
+    expect(await names()).toEqual(["one", "three"])
+    expect(await store.keep(claimOf("two"), sized("late", 1))).toEqual({
+      answer: "stale",
+    })
+    expect(await store.keep(claimOf("three"), sized("most", 21))).toEqual({
+      answer: "full",
+    })
+    expect(await store.begin(claimOf("three"), sized("most", 21), true)).toEqual({
+      answer: "full",
+    })
+    expect((await store.look(at("three"), "k")).pieces).toHaveLength(2)
+    expect(await store.put(claim, [sized("a", 21)])).toBe("full")
+    expect(await names()).toEqual(["one", "three"])
+    expect(await store.put(claim, [sized("a", 8)])).toBe("done")
+    expect(await names()).toEqual(["three"])
+    await store.settle(claim, { arrived: ["a"], dropped: [], refused: [] })
+    expect(await store.put(claim, [sized("b", 20)])).toBe("done")
+    expect(await names()).toEqual([])
+    expect(await store.put(claim, [sized("c", 1)])).toBe("full")
   })
 })
 
@@ -45,6 +81,29 @@ test("two windows and a restart share one database", async () => {
   await Promise.all([one.put(claim, [sized("a", 1)]), other.put(claim, [sized("b", 1)])])
   const found = await indexedDbOutboxStore({ factory }).read(page, "k")
   expect(found.kept.map(({ id }) => id).sort()).toEqual(["a", "b"])
+})
+
+test("copies go when the disk itself is full", async () => {
+  const store = indexedDbOutboxStore({ factory: new IDBFactory() })
+  const copy = { place: { scope: "ana", stream: "old" }, key: "k", pass: 0, number: 0 }
+  await store.begin(copy, sized("p", 5), false)
+  const add = IDBObjectStore.prototype.add
+  let isFull = true
+  IDBObjectStore.prototype.add = function (...given) {
+    if (isFull) throw new DOMException("no room", "QuotaExceededError")
+    return add.apply(this, given)
+  }
+  try {
+    const put = store.put(claim, [sized("a", 1)])
+    await expect.poll(() => store.copies()).toEqual([])
+    isFull = false
+    expect(["done", "full"]).toContain(await put)
+    expect(await store.put(claim, [sized("a", 1)])).toBe("done")
+    isFull = true
+    expect(await store.put(claim, [sized("b", 1)])).toBe("full")
+  } finally {
+    IDBObjectStore.prototype.add = add
+  }
 })
 
 test("a write that breaks halfway leaves nothing", async () => {

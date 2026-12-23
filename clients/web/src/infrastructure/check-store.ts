@@ -1,4 +1,13 @@
-import type { Claim, OutboxStore, Place, Sealed } from "../application/ports.ts"
+import type {
+  Claim,
+  CopyAnswer,
+  CopyClaim,
+  CopyStore,
+  OutboxStore,
+  Place,
+  Sealed,
+  Settled,
+} from "../application/ports.ts"
 
 const page: Place = { scope: "ana", stream: "page" }
 const sealed = (id: string, ...bytes: number[]): Sealed => ({
@@ -14,8 +23,15 @@ function same(found: unknown, expected: unknown, what: string): void {
   must(JSON.stringify(found) === JSON.stringify(expected), what)
 }
 
-/** Takes an empty store through what every {@link OutboxStore} must do. Throws if not. */
-export async function checkStore(store: OutboxStore): Promise<void> {
+const nothing: Settled = { arrived: [], dropped: [], refused: [] }
+
+/** Takes an empty store through what every store must do. Throws if it doesn't. */
+export async function checkStore(store: OutboxStore & CopyStore): Promise<void> {
+  await checkChanges(store)
+  await checkCopies(store)
+}
+
+async function checkChanges(store: OutboxStore): Promise<void> {
   const claim = (maker: string, pass = 0, place = page): Claim => ({
     place,
     key: "k",
@@ -85,16 +101,16 @@ export async function checkStore(store: OutboxStore): Promise<void> {
     "taken",
     "let nobody take who was taken",
   )
-  same(await store.settle(first, [], []), "done", "let anybody settle")
+  same(await store.settle(first, nothing), "done", "let anybody settle")
 
-  const settled = store.settle(
-    taker,
-    ["a", "gone"],
-    [
+  const settled = store.settle(taker, {
+    arrived: ["a"],
+    dropped: ["gone"],
+    refused: [
       { id: "b", reason: "large" },
       { id: "gone", reason: "large" },
     ],
-  )
+  })
   same(await settled, "done", "settle")
   const after = [
     ["b", "m4", "large"],
@@ -120,7 +136,7 @@ export async function checkStore(store: OutboxStore): Promise<void> {
   same([await store.pass("ana"), await store.pass("ben")], [1, 0], "number each scope")
   same(await store.read(page, "k"), { pass: 1, kept: [] }, "forget all of a scope")
   same(await store.put(first, [sealed("e")]), "forgotten", "refuse a claim from before")
-  same(await store.settle(first, [], []), "forgotten", "refuse to settle after it")
+  same(await store.settle(first, nothing), "forgotten", "refuse to settle after it")
   same(
     await store.take(first, ["m2"], found(["0"])),
     "forgotten",
@@ -151,4 +167,97 @@ export async function checkStore(store: OutboxStore): Promise<void> {
   await store.forget("ben")
   await store.forget("cleo")
   same(await store.left(), [], "have nothing after everything was forgotten")
+}
+
+/** For a store in which nothing is left of the scopes "dora" and "emil". */
+async function checkCopies(store: OutboxStore & CopyStore): Promise<void> {
+  const place: Place = { scope: "dora", stream: "page" }
+  const elsewhere: Place = { scope: "emil", stream: "page" }
+  const maker: Claim = { place, key: "k", maker: "m1", pass: await store.pass("dora") }
+  const found = async (at = place, key = "k") => {
+    const { pass, number, pieces, unsent } = await store.look(at, key)
+    const ids = pieces?.map(({ id }) => id).sort()
+    return { claim: { place: at, key, pass, number }, ids, unsent }
+  }
+  const has = async (ids: readonly string[] | undefined, what: string) =>
+    same((await found()).ids, ids, what)
+  const answers = async (answer: Promise<CopyAnswer>, is: string, what: string) =>
+    same((await answer).answer, is, what)
+
+  const old = (await found()).claim
+  const { number } = old
+  await has(undefined, "start without a copy")
+  await answers(store.keep(old, sealed("p0")), "stale", "add nothing to no copy")
+  await store.put(maker, [sealed("a", 1), sealed("b", 2), sealed("c", 3)])
+  await store.settle(maker, { ...nothing, arrived: ["a"] })
+  await has(undefined, "make no copy of what arrived")
+
+  const begun = await store.begin(old, sealed("p1", 4), false)
+  same(begun, { answer: "done", number, pieces: 1 }, "begin a copy")
+  const refused = [{ id: "c", reason: "large" }]
+  await store.settle(maker, { arrived: ["b"], dropped: ["x"], refused })
+  await has(["b", "p1"], "make what arrived a piece")
+  const { pieces = [] } = await store.look(place, "k")
+  const bytes = pieces.map((one) => Array.from(one.sealed)).sort()
+  same(bytes, [[2], [4]], "keep the bytes of pieces")
+  await store.settle(maker, { ...nothing, dropped: ["c"] })
+  await has(["b", "p1"], "make nothing of what was dropped")
+  const again = await store.begin(old, sealed("p2", 5), false)
+  same(again, { answer: "done", number, pieces: 3 }, "add to a copy that is there")
+  const merged = await store.keep(old, sealed("p3", 6), ["b", "p1", "gone"])
+  same(merged, { answer: "done", number, pieces: 2 }, "count the pieces")
+  await has(["p2", "p3"], "put a piece in place of others")
+  await store.put(maker, [sealed("d", 7), sealed("e", 8)])
+  await store.settle(maker, { ...nothing, refused: [{ id: "d", reason: "large" }] })
+  const waits = async (what: string) =>
+    same(
+      (await found()).unsent.map((one) => [one.id, Array.from(one.sealed)]),
+      [["e", [8]]],
+      what,
+    )
+  await waits("show what waits to be sent")
+
+  same((await found(place, "other")).ids, undefined, "keep copies of keys apart")
+  await store.begin((await found(elsewhere)).claim, sealed("p4"), false)
+  const names = (await store.copies()).map((one) => [one.scope, one.stream, one.key])
+  const both = [
+    ["dora", "page", "k"],
+    ["emil", "page", "k"],
+  ]
+  same(names.sort(), both, "name all copies")
+
+  const next = await store.begin(old, sealed("p5"), true)
+  must(next.answer === "done" && next.number !== number, "number a copy started over")
+  await has(["p5"], "leave nothing when it starts over")
+  await answers(store.keep(old, sealed("p6")), "stale", "refuse the number before that")
+  await answers(store.begin(old, sealed("p6"), true), "stale", "refuse to begin with it")
+
+  const dropped: CopyClaim = (await found()).claim
+  await store.drop(place, "never there")
+  await has(["p5"], "leave a copy under another key alone")
+  await store.drop(place, "k")
+  await has(undefined, "drop a copy")
+  await answers(store.keep(dropped, sealed("p7")), "stale", "refuse to add after a drop")
+  await answers(
+    store.begin(dropped, sealed("p7"), false),
+    "stale",
+    "refuse to begin after a drop",
+  )
+  await waits("drop no unsent change")
+  await store.settle(maker, { ...nothing, arrived: ["e"] })
+  await has(undefined, "make no piece without a copy")
+
+  const last = (await found()).claim
+  await store.begin(last, sealed("p8"), false)
+  await store.forget("dora")
+  await has(undefined, "forget copies")
+  await answers(store.keep(last, sealed("p9")), "stale", "refuse to add after forgetting")
+  await answers(
+    store.begin(last, sealed("p9"), false),
+    "stale",
+    "refuse to begin after forgetting",
+  )
+  same((await found(elsewhere)).ids, ["p4"], "forget no copy of another scope")
+  await store.forget("emil")
+  same(await store.copies(), [], "have no copy after everything was forgotten")
 }
