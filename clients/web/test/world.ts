@@ -45,6 +45,7 @@ export class Computer {
         here: async (maker) => {
           const leave = await this.makers.here(maker)
           window.leaves.push(leave)
+          window.maker = maker
           return leave
         },
         gone: (makers) => this.makers.gone(makers),
@@ -63,6 +64,7 @@ export class Window {
   box!: Outbox
   calls = 0
   isDead = false
+  maker = ""
   readonly leaves: (() => void)[] = []
   readonly errors: unknown[] = []
   readonly timers = new Set<() => void>()

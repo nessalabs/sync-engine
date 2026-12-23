@@ -39,7 +39,8 @@ Without Web Locks, which need a secure page, windows can't see each other. Each 
 1. Ask `left()` when it starts and when the connection is back, and send what it names, also for things nobody opens.
 2. Send again under the same ids, or send to a receiver for which twice is the same as once.
 3. Show what was refused before `dropAside`.
-4. Tell the person when `isKept` is false and they are about to close the window.
+4. Let `open` reject when the key may come later, and answer undefined only for bytes that will never open.
+5. Tell the person when `isKept` is false and they are about to close the window.
 
 ## Limits
 

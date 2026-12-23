@@ -148,6 +148,57 @@ test("a refused change is kept with its reason until the person saw it", async (
   expect(await onDisk(computer)).toEqual([])
 })
 
+test("a refusal that isn't on disk yet isn't kept", async () => {
+  const computer = new Computer()
+  const window = await unlocked(
+    computer,
+    new Map([
+      [3, "fail"],
+      [4, "fail"],
+    ]),
+  )
+  const { box } = window
+  box.add(bytes("bad"))
+  await settle()
+  box.refused(box.next(0)!, "large")
+  expect(box.view().isKept).toBe(false)
+  await settle()
+  expect(box.view()).toMatchObject({ isKept: false, trouble: "failed" })
+  window.tick()
+  await settle()
+  expect(box.view()).toMatchObject({ isKept: false, trouble: "failed" })
+  window.tick()
+  await settle()
+  expect(box.view()).toMatchObject({ isKept: true, trouble: undefined })
+  expect((await onDisk(computer)).map(({ reason }) => reason)).toEqual(["large"])
+})
+
+test("one change that never opens doesn't hold back the others, and a lock that fails takes none", async () => {
+  const computer = new Computer()
+  const dead = await unlocked(computer)
+  for (const word of ["broken", "fine"]) dead.box.add(bytes(word))
+  await settle()
+  dead.kill()
+  const opens = lock()
+  const { box } = await computer.window()
+  const away = { ...opens, open: () => Promise.reject(new Error("no key")) }
+  await expect(box.unlock(away)).rejects.toThrow("no key")
+  expect((await onDisk(computer)).every(({ maker }) => maker === dead.maker)).toBe(true)
+  const open = async (...sealed: Parameters<typeof opens.open>) => {
+    const plain = await opens.open(...sealed)
+    return plain && text(plain) === "broken" ? undefined : plain
+  }
+  expect(await box.unlock({ ...opens, open })).toEqual({
+    unsent: 1,
+    aside: 0,
+    unreadable: 1,
+  })
+  expect(texts(box.view().unsent)).toEqual(["fine"])
+  expect(await box.close()).toBe(true)
+  const later = await unlocked(computer)
+  expect(texts(later.box.view().unsent)).toEqual(["broken", "fine"])
+})
+
 test("a refusal takes nothing else along unless told to", async () => {
   const { box } = await unlocked(new Computer())
   for (const word of ["bad", "good"]) box.add(bytes(word))

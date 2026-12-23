@@ -11,7 +11,10 @@ export interface Lock {
   /** A public name for the key. Only changes sealed under the same name are read. */
   readonly key: string
   seal(bytes: Uint8Array, place: Place, id: string): Promise<Uint8Array>
-  /** Undefined when they don't open. They stay on disk then. */
+  /**
+   * Undefined when they never will open. The others are still taken over then, and these
+   * stay on disk. Rejects when they may open later, and then none of them are taken.
+   */
   open(sealed: Uint8Array, place: Place, id: string): Promise<Uint8Array | undefined>
 }
 

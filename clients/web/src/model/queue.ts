@@ -183,7 +183,8 @@ export function written(queue: Queue, step: DiskStep): Queue {
   if (step.do === "settle") {
     for (const id of step.clear) disk.delete(id)
     for (const { id, reason } of step.mark) disk.set(id, reason)
-    return { ...queue, disk }
+    const next = { ...queue, disk }
+    return isKept(next) ? without(next, "trouble") : next
   }
   for (const change of step.changes) disk.set(change.id, reasonOf(change))
   return { ...without(queue, "trouble"), disk }
@@ -207,9 +208,11 @@ export function notWritten(queue: Queue, trouble: "full" | "failed"): Queue {
   return queue.isForgotten ? queue : { ...queue, trouble }
 }
 
-/** Whether everything that is unsent would still be there after a restart. */
-export function isKept(queue: Queue): boolean {
-  return [...queue.unsent, ...queue.aside].every(({ id }) => queue.disk.has(id))
+/** Whether everything would be as it is now after a restart, a refusal's reason too. */
+export function isKept({ unsent, aside, disk }: Queue): boolean {
+  return [...unsent, ...aside].every(
+    (change) => disk.has(change.id) && disk.get(change.id) === reasonOf(change),
+  )
 }
 
 function isAside(change: Change | Aside): change is Aside {
