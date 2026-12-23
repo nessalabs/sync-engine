@@ -9,7 +9,8 @@
 \* ones made in the room. "bad" is one from outside the log cannot take.
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANTS Here, Outside, MaxLost, MaxGen, OutsideSaves, Unsaved, TooLarge, SlowSwap
+CONSTANTS Here, Outside, MaxLost, MaxGen, OutsideSaves, Unsaved, TooLarge, SlowSwap,
+          LogGoesBack
 
 None == [id |-> 0, adds |-> {}]
 
@@ -34,7 +35,9 @@ roomVars == <<room, gen, copy, dropped>>
 AddsOf(s) == UNION {s[i].adds : i \in 1..Len(s)}
 InRoom == AddsOf(room)
 UpTo(n) == UNION {room[i].adds : i \in {j \in 1..Len(room) : j <= n}}
-Fits(change) == change.adds \cap {"bad"} = {}
+\* What the log sent there itself fits, also when it has forgotten that it did.
+TakesItsOwn(change) == TRUE
+Fits(change) == change.adds \cap {"bad"} = {} /\ TakesItsOwn(change)
 LogTakes(c) == Fits(c)
 NoCopy == [through |-> 0, adds |-> {}]
 NoSwap == [gen |-> 0, through |-> 0, adds |-> {}, lost |-> {}]
@@ -47,7 +50,7 @@ Init ==
 \* ---- People ----
 
 TypeHere(a) ==
-  /\ a \notin doc /\ doc' = doc \cup {a}
+  /\ a \notin doc /\ a \notin InRoom /\ doc' = doc \cup {a}
   /\ UNCHANGED <<roomVars, linked, seen, held, mirror, unfit, sent, ids, lost, swap>>
 
 \* The room never reads a change, so it takes a bad one too.
@@ -165,15 +168,21 @@ Lose ==
   /\ UNCHANGED <<doc, roomVars, seen, held, mirror, unfit, sent, ids, swap>>
 
 \* The carrier stops. Only the log and the room are left.
-Stop ==
+Forget ==
   /\ lost < MaxLost /\ lost' = lost + 1
   /\ linked' = FALSE /\ held' = 0 /\ mirror' = {} /\ unfit' = "no"
   /\ sent' = None /\ seen' = 0
-  /\ UNCHANGED <<doc, roomVars, ids, swap>>
+  /\ UNCHANGED <<roomVars, ids, swap>>
+
+Stop == Forget /\ UNCHANGED doc
+
+\* The log is put back to an earlier moment, after a power cut or from a backup. The
+\* room can have what it lost, and it never gives out a writer number twice.
+GoBack == LogGoesBack /\ Forget /\ \E earlier \in SUBSET doc : doc' = earlier
 
 Next ==
   \/ Join \/ Take \/ Send \/ Arrive \/ Save \/ SaveOutside \/ Refuse \/ Replace \/ AskReplace \/ ReplaceArrives
-  \/ PutBack \/ Lose \/ Stop
+  \/ PutBack \/ Lose \/ Stop \/ GoBack
   \/ \E a \in Here : TypeHere(a)
   \/ \E x \in Outside \cup {"bad"} : TypeOutside(x)
 

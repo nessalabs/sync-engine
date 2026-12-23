@@ -39,6 +39,7 @@ WIDER = [
     ("shared-log-carry", {"MaxLost": 2, "MaxGen": 3}, []),
     ("shared-log-carry", {"OutsideSaves": "TRUE"}, []),
     ("shared-log-carry", {"SlowSwap": "TRUE", "TooLarge": "TRUE"}, []),
+    ("shared-log-carry", {"LogGoesBack": "TRUE", "SlowSwap": "TRUE", "MaxLost": 2}, []),
     ("shared-log-carry", {"SlowSwap": "TRUE", "Unsaved": "TRUE", "MaxLost": 2, "MaxGen": 3}, []),
 ]
 

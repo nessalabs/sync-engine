@@ -8,11 +8,14 @@ use crate::shared_log::domain::WriterId;
 /// Whose writer numbers a change from outside may use.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outside<Person> {
-    /// One person's change. New numbers in it become theirs, and nobody else's are
-    /// allowed.
+    /// One person's change. It may only use numbers from outside. New ones become
+    /// theirs, and nobody else's are allowed.
     One(Person),
-    /// Changes of several people that can't be told apart, such as a saved copy. No
-    /// number becomes anybody's.
+    /// Changes of several people that can't be told apart: a saved copy, or what this
+    /// log sent out itself. No number becomes anybody's. It may hold our own text that
+    /// the log lost when it was put back to an earlier moment, so all numbers are
+    /// allowed but the ones given out in this session. Nothing leaves a session before
+    /// the log has it, so something new under those can't be ours.
     Several,
 }
 
@@ -29,9 +32,9 @@ pub struct ShownOutside<Author> {
 
 impl<H: Host> LogSession<H> {
     /// Takes a change that this connection brings for somebody else. Access is asked for
-    /// the connection, and `author` is who is saved. New parts may only be under numbers
-    /// from outside. What the log already has doesn't count, so a copy that holds our own
-    /// changes too is let in.
+    /// the connection, and `author` is who is saved. [`Outside`] says which numbers its
+    /// new parts may be under. What the log already has doesn't count, so a copy that
+    /// holds our own changes too is let in.
     ///
     /// # Errors
     /// Like [`change`](Self::change).
@@ -47,7 +50,11 @@ impl<H: Host> LogSession<H> {
         self.check_size(change)?;
         let inspected = self.document.doc().inspect(change);
         let inspected = inspected.map_err(|problem| self.refuse(problem))?;
-        if !inspected.writers.iter().all(|writer| writer.is_outside()) {
+        let is_allowed = |writer: &WriterId| match outside {
+            Outside::One(_) => writer.is_outside(),
+            Outside::Several => !self.given.contains(writer),
+        };
+        if !inspected.writers.iter().all(is_allowed) {
             return Err(Refusal::Invalid);
         }
         let new = match outside {

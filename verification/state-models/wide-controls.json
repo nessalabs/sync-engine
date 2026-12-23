@@ -211,5 +211,15 @@
     "bounds": {
       "LateWrites": 1
     }
+  },
+  {
+    "owner": "shared-log-carry",
+    "name": "refuse-what-the-log-sent-before-it-went-back",
+    "rule": "ReplacedKeepsAll",
+    "from": "TakesItsOwn(change) == TRUE",
+    "to": "TakesItsOwn(change) == change.adds \\cap Here \\subseteq doc",
+    "bounds": {
+      "LogGoesBack": "TRUE"
+    }
   }
 ]

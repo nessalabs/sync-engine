@@ -12,6 +12,7 @@ with_each_merge!(
     a_copy_nobody_can_open_has_the_room_replaced,
     a_copy_is_the_rooms_and_not_the_logs,
     a_room_that_was_not_saved_starts_over_above_nothing,
+    what_the_log_lost_comes_back_from_the_room,
     a_change_that_is_too_large_goes_as_a_replacement,
     a_room_that_went_on_is_not_replaced,
     other_text_under_the_same_numbers_is_noticed,
@@ -216,7 +217,8 @@ mod cases {
             let mut zoe = Friend::new(&world, "zoe", 0);
             zoe.adds(&mut room, " zoe");
             let bytes = if is_open {
-                let mut forged = world.ports.merge.open(WriterId::new(3)).unwrap();
+                let in_use = session.members().next().unwrap().writer;
+                let mut forged = world.ports.merge.open(in_use).unwrap();
                 forged.edit(&[edit(0, 0, "forged")]).unwrap();
                 forged.lacking(None).unwrap()
             } else {
@@ -283,6 +285,47 @@ mod cases {
             let unsaved = if is_saved { " unsaved" } else { "" };
             assert_eq!(end, format!("one zoe{unsaved}!"));
             assert_eq!(room.replaced, 0);
+        }
+    }
+
+    pub async fn what_the_log_lost_comes_back_from_the_room(merge: impl TestMerge) {
+        for case in 0..8 {
+            let [is_known, is_saved, types_first] = [1, 2, 4].map(|bit| case & bit != 0);
+            let (world, mut session) = World::with(merge.clone(), "one").await;
+            let (mut room, mut desk) = (Room::new(), Desk::sit(&world, &mut session).await);
+            let mut backup = world.ports.store.backup();
+            let mut ana = world.join(&mut session, "ana").await;
+            if is_known {
+                backup = world.ports.store.backup();
+            }
+            ana.types(&mut session, " lost").await;
+            write(&mut session, 0, 0, "agent ").await.unwrap();
+            desk.settle(&mut session, &mut room).await;
+            let mut zoe = Friend::new(&world, "zoe", 0);
+            zoe.adds(&mut room, " zoe");
+            if is_saved {
+                desk.settle(&mut session, &mut room).await;
+                assert!(desk.join(&mut session, &room).await.is_ok());
+                room.saved = desk.carry.copy().unwrap();
+            }
+            world.ports.store.restore(backup);
+            let mut session = world.open().await;
+            assert_eq!(text(&mut session), "one");
+            let mut desk = Desk::sit(&world, &mut session).await;
+            if !types_first {
+                desk.settle(&mut session, &mut room).await;
+                assert_eq!(text(&mut session), "agent one lost zoe");
+            }
+            let mut ana = world.join(&mut session, "ana").await;
+            ana.types(&mut session, " ana").await;
+            write(&mut session, 0, 0, "again ").await.unwrap();
+            desk.settle(&mut session, &mut room).await;
+            let end = all_the_same(&world, &mut session, &mut room, &mut [&mut zoe]);
+            for word in ["one", " lost", "agent ", " zoe", " ana", "again "] {
+                assert!(end.contains(word), "{case} {end}");
+            }
+            assert_eq!(end.len(), "again agent one lost zoe ana".len());
+            assert_eq!(room.replaced, 0, "{case}");
         }
     }
 

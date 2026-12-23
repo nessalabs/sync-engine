@@ -268,7 +268,7 @@ With the feature `yrs` the document type also gives the `text` of each allowed t
 
 **A limit of the Yrs merge.** Each letter names the two it was typed between, and Yjs itself always names two that are neighbours for its author. Somebody who may edit can send a change by hand that names two others. The letters then stand in another order for some people than for others, and in another again once the document is opened from what was saved. No letter is lost, and only somebody who may edit can cause it. It isn't refused, because Yrs doesn't show whether two letters are neighbours when deleted ones lie between them. To find out, the whole document would have to be opened again for each change that is made while somebody else types beside it.
 
-**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. It may only use writer numbers from 2^31 up. `Outside::One(person)` holds new numbers for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes, and holds none. Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show_outside` can show several such people through one connection, and whoever joins later is told of them first. Who comes and who goes is always told, and a connection that can't take it any more ends. People who come or go one after the other wait as one event, up to as many as events may wait, so a carrier that arrives or leaves with 256 people doesn't make every open window join again. Only what somebody already here shows of themselves is skipped when much is waiting.
+**Changes for people elsewhere.** `change_for` takes a change that one connection brings for somebody else. Access is asked for the connection's own caller, and the change is saved under the other person. `Outside::One(person)` may only use writer numbers from 2^31 up. It holds new ones for that person once the change is let in, and refuses numbers somebody else holds. `Outside::Several` is for a saved copy with many people's changes and for what this log sent out itself, and holds none. It may use every number but those given out in this session, see [when the log goes back](#when-the-log-goes-back). Both rules are about what is new: changes the log has already are left out first, so a copy that also holds our own numbers is let in. `show_outside` can show several such people through one connection, and whoever joins later is told of them first. Who comes and who goes is always told, and a connection that can't take it any more ends. People who come or go one after the other wait as one event, up to as many as events may wait, so a carrier that arrives or leaves with 256 people doesn't make every open window join again. Only what somebody already here shows of themselves is skipped when much is waiting.
 
 ### What the engine does, and what it leaves
 
@@ -314,6 +314,18 @@ After a stop, or when something doesn't add up, a new `Carry` begins from the ro
 
 The room's messages, its keys, how long to wait, and moving a page between public and private stay with the host.
 
+### When the log goes back
+
+A restored backup or a power cut can put the log back to an earlier moment. The room may still have what the log sent it after that, and people outside typed on top of it.
+
+- **The host brings back its own changes as `Outside::Several`.** The room says who sent a change. One from the host's own account is `Several`, as a saved copy is. One from anybody else is `One`, and is refused under a number from here.
+- **`Several` may use numbers the log doesn't know, and known ones with more text than the log has.** Both are what the log lost. Refusing them would also lose everything typed on top. Only the numbers given out in this session are refused. A change leaves a session after the log has it, so more text under those is never ours.
+- **`LogStore` never gives out a number twice**, also after it went back. It draws them at random, because a counter goes back too. Two texts under one number can't be brought together.
+- **No session outlives it.** A session number goes back too, so an old session could pass for the new one. The host puts a store back while nothing runs on it, or refuses every session from before.
+- Nobody holds a number that came back this way, so nobody can write under it. Everyone gets a new number when they join.
+
+This gives whoever may save a copy for the room one more way to do harm. They could put text under the number of somebody here who is offline with unsent typing, and that typing would then be ignored. They have to be someone who may edit, and it needs a copy made by hand.
+
 ### Catching up by position
 
 Records in `replication` have positions, and so does a log. A live editor still can't catch up by position, because it may hold typing that was never saved. It sends its Yjs state vector, which the engine passes to the merge unread. A receiver that only reads could follow the log through `RecordSource` later. Nobody needs that now, so it isn't built.
@@ -330,6 +342,7 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | Somebody turns it on again | while such an old start is still waiting | A new start is asked, so it stays on |
 | Turning on gets no answer from the publisher's store | and lands after a sign-out | The sign-out wrote a new version, so the store refuses it |
 | The whole shelf is put back from a backup | at any time | Its runs have new numbers, so everything is looked at again |
+| The shared log goes back to an earlier moment | after a room got its newest changes | The carrier brings them back from the room, and new text gets new numbers |
 | The run is stopped elsewhere | while nothing is left to send | The next comparison finds it and turns publishing off |
 | Another account signs in | with no sign-out before it | The first account's run becomes a stop that is owed |
 | A request to turn on | was asked before a sign-out and gets there after it | Its pass is refused |
@@ -349,9 +362,9 @@ Records in `replication` have positions, and so does a log. A live editor still 
 | [`ShelfRead`](../state/tla/ShelfRead.tla) | A read, sign-ins, forgetting, and a shelf that shows older entries. Two reads in the wider run | 877, and 560,780 wider |
 | [`PublishingRun`](../state/tla/PublishingRun.tla) | Turning on and off and leaving, for two accounts, also when the store can't be written or a write lands late | 1,319. Three wider runs, up to 181,445 |
 | [`SharedLog`](../state/tla/SharedLog.tla) | Two people, one agent request, two sessions, a saved copy and the host's facts | 74,518 |
-| [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, and a replacement | 1,790. Four wider runs, up to 25,070 |
+| [`SharedLogCarry`](../state/tla/SharedLogCarry.tla) | A log and a room, with losses, a copy that can't be opened, a change that doesn't fit, a replacement, and a log that goes back | 1,790. Five wider runs, up to 25,070 |
 
-`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 50 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
+`python3 scripts/verify-publishing-models.py --jar tla2tools.jar` runs them and 51 planted faults, each of which must break the rule it names. The faults are in [controls.json](../../verification/state-models/controls.json), and in [wide-controls.json](../../verification/state-models/wide-controls.json) for those that need more than the docs viewer runs.
 
 They began as nessa-agent's models. New in them are the store's late writes, a shelf that loses entries, a sign-out that can't be saved, the host's facts and versions, access that ends late, and loading a room's copy.
 

@@ -122,6 +122,11 @@ pub struct Entry<Person, Author, Fact> {
 /// Keeps logs. Every call that takes a session is refused when a newer one claimed the
 /// log, also when the call arrives late. A removed log stays removed.
 ///
+/// No session outlives a store that was put back to an earlier moment: a session number
+/// goes back with it and could be given out again. A host that puts a store back only
+/// while nothing runs on it has this already. Otherwise every session from before must be
+/// refused.
+///
 /// [`check_store`](crate::shared_log::infrastructure::check_store) runs a store
 /// through this.
 pub trait LogStore<H: Host>: Send + Sync + 'static {
@@ -160,7 +165,11 @@ pub trait LogStore<H: Host>: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<Receipt>, StoreProblem>> + Send;
 
     /// A number for this person that nobody ever had, below
-    /// [`FIRST_OUTSIDE_WRITER`](crate::shared_log::domain::FIRST_OUTSIDE_WRITER).
+    /// [`FIRST_OUTSIDE_WRITER`](crate::shared_log::domain::FIRST_OUTSIDE_WRITER). This and
+    /// the number of a claim stay new when the store was put back to an earlier moment,
+    /// from a backup or by a power cut. A counter goes back with it, so draw them at
+    /// random and check them against the ones that are known. Two texts under one number
+    /// can never be brought together again.
     fn new_writer(
         &self,
         log: &Id,

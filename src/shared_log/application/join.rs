@@ -73,6 +73,7 @@ impl<H: Host> LogSession<H> {
         let store = &self.ports.store;
         let writer = store.new_writer(&self.log, self.number, &joiner.person);
         let writer = writer.await.map_err(|problem| self.fail(problem))?;
+        self.given.insert(writer);
         self.holders.insert(writer, joiner.person.clone());
         if joiner.is_shown {
             let arrived = Event::Presence {
