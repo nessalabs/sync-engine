@@ -3,16 +3,39 @@ id: "outbox"
 title: "Keep unsent changes on the sender's disk"
 kind: "statechart"
 status: "implemented"
-summary: "A window writes each change to its own disk before it is sent, and clears it only once it was answered. What a dead window left is taken over whole."
+summary: "A window writes each change to its own disk before it is sent, and
+  clears it only once it was answered. What a dead window left is taken over
+  whole."
 parent: "sync"
-sources: ["clients/web/src/model/queue.ts", "clients/web/src/application/outbox.ts", "clients/web/src/application/ports.ts", "docs/design/outbox.md"]
-sourceRevision: "SOURCE"
+sources:
+  [
+    "clients/web/src/model/queue.ts",
+    "clients/web/src/application/outbox.ts",
+    "clients/web/src/application/ports.ts",
+    "docs/design/outbox.md"
+  ]
+sourceRevision: "0c44f4fa15f50d8dde53cfac3636998c26562cad"
 diagramLinks: {}
 model:
   spec: tla/Outbox.tla
   config: tla/Outbox.cfg
+modelCheck:
+  sourceRevision: "0c44f4fa15f50d8dde53cfac3636998c26562cad"
+  checker: tlc-1.7.4
+  date: 2026-12-23T00:43:24.083Z
+  config: tla/Outbox.cfg
+  modelDigest: 61fe6558ff08f7c21fc032a33cf1030168a6448cce671b1fa9e2b1a5ba61d9f3
+  states: 1853
+  held:
+    - KeptIsSafe
+    - DiskFirst
+    - InOrder
+    - OneHolder
+    - ForgottenStaysGone
+    - DiskAgrees
+  broke: []
+  unchecked: []
 ---
-
 # Keep what somebody did until the service has it
 
 Somebody types on a train without a connection and closes the app. The next day they open it, and what they typed is sent.

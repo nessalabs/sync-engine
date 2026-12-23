@@ -121,7 +121,10 @@ export interface Outbox {
 export interface Outboxes {
   /** A new outbox. Without a lock it keeps nothing on disk until it is unlocked. */
   open(place: Place): Promise<Outbox>
-  /** What windows that are gone left to send or to show, for all places. */
+  /**
+   * The places where a window that is gone left something to send or to show. The counts
+   * are of all windows there.
+   */
   left(): Promise<readonly Left[]>
   /** Deletes everything of a scope. Open outboxes of it end at their next write. */
   forget(scope: string): Promise<void>
