@@ -3,8 +3,9 @@ id: "local-copy"
 title: "Open what was seen before without a connection"
 kind: "statechart"
 status: "implemented"
-summary: "A window keeps a sealed copy of what the service gave it. Once the service says that
-  the person may not have it, the copy goes, and no window can write to it again."
+summary: "A window keeps a sealed copy of what the service gave it. Once the
+  service says that the person may not have it, the copy goes, and no window can
+  write to it again."
 parent: "sync"
 sources:
   [
@@ -13,11 +14,26 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/local-copy.md"
   ]
-sourceRevision: "32c0207771f19f66517e1e81d6acac8213f8e66e"
+sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
 diagramLinks: {}
 model:
   spec: tla/LocalCopy.tla
   config: tla/LocalCopy.cfg
+modelCheck:
+  sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
+  checker: tlc-1.7.4
+  date: 2026-12-23T02:15:12.045Z
+  config: tla/LocalCopy.cfg
+  modelDigest: 3870b01f3249db318cbac24231776827f8670b4c4683d2246b74cd2ed89c713c
+  states: 1083
+  held:
+    - TypedStays
+    - RefusedStaysGone
+    - NoCopyNoPieces
+    - CopyIsWhole
+    - OnlyWhatTheServiceHas
+  broke: []
+  unchecked: []
 ---
 # Show a document on a train
 

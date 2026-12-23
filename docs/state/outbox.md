@@ -14,15 +14,15 @@ sources:
     "clients/web/src/application/ports.ts",
     "docs/design/outbox.md"
   ]
-sourceRevision: "32c0207771f19f66517e1e81d6acac8213f8e66e"
+sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
 diagramLinks: {}
 model:
   spec: tla/Outbox.tla
   config: tla/Outbox.cfg
 modelCheck:
-  sourceRevision: "32c0207771f19f66517e1e81d6acac8213f8e66e"
+  sourceRevision: "f75e4e6b0a3bec3a826894baf1c459bac2e06713"
   checker: tlc-1.7.4
-  date: 2026-12-23T02:12:58.088Z
+  date: 2026-12-23T02:15:16.015Z
   config: tla/Outbox.cfg
   modelDigest: 1d3f3aa29a90b4284a782e119098ca5a026f85f03abb12e8fb964b8a65741818
   states: 1882
