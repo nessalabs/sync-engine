@@ -152,7 +152,8 @@ export function outboxes(parts: OutboxParts): Outboxes {
 class OpenOutbox implements Outbox {
   #queue: Queue = lockedQueue
   #lock: Lock | undefined
-  #pass = 0
+  /** The scope's number when this outbox first had a key. */
+  #pass: number | undefined
   #isWriting = false
   #writing: Promise<void> = Promise.resolve()
   #stopWaiting: (() => void) | undefined
@@ -229,9 +230,7 @@ class OpenOutbox implements Outbox {
       throw new Error("an outbox has one key")
     }
     return await this.#inTurn(async () => {
-      if (this.#lock === undefined) {
-        this.#pass = await this.parts.store.pass(this.place.scope)
-      }
+      this.#pass ??= await this.parts.store.pass(this.place.scope)
       const taken = takeOver ? await this.#takeOver(lock) : nothing
       this.#lock = lock
       this.#set(unlocked(this.#queue))
@@ -318,6 +317,7 @@ class OpenOutbox implements Outbox {
   }
 
   #claim({ key }: Lock): Claim {
+    if (this.#pass === undefined) throw new Error("the outbox has no key yet")
     const holds = onDisk(this.#queue)
     return { place: this.place, key, maker: this.maker, pass: this.#pass, holds }
   }

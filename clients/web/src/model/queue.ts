@@ -72,10 +72,11 @@ export function unlocked(queue: Queue): Queue {
  */
 export function tookOver(queue: Queue, left: readonly (Change | Aside)[]): Queue {
   if (queue.isForgotten) return queue
-  const news = left.filter(({ id }) => !queue.disk.has(id))
+  const held = new Set([...queue.unsent, ...queue.aside].map(({ id }) => id))
+  const news = left.filter(({ id }) => !queue.disk.has(id) && !held.has(id))
   const count = queue.out?.changes.length ?? 0
   const disk = new Map(queue.disk)
-  for (const change of news) disk.set(change.id, reasonOf(change))
+  for (const change of left) disk.set(change.id, reasonOf(change))
   return {
     ...queue,
     disk,

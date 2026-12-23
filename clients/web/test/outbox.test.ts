@@ -180,6 +180,25 @@ test("giving up sets everything aside, with a batch out or a write on its way", 
   expect(texts(box.next(100)!.changes)).toEqual(["three"])
 })
 
+test("an unlock that fails halfway can be done again, but not past a forgetting", async () => {
+  const computer = new Computer()
+  const dead = await unlocked(computer)
+  dead.box.add(bytes("dead"))
+  await settle()
+  dead.kill()
+  for (const isForgotten of [false, true]) {
+    const { box } = await computer.window(new Map([[1, "fail"]]))
+    box.add(bytes("typed"))
+    await expect(box.unlock(lock())).rejects.toThrow()
+    if (isForgotten) await computer.store.forget("ana")
+    expect(await box.unlock(lock())).toMatchObject({ unsent: isForgotten ? 0 : 1 })
+    await settle()
+    expect(texts(box.view().unsent)).toEqual(isForgotten ? [] : ["dead", "typed"])
+    expect(box.view().isForgotten).toBe(isForgotten)
+    if (!isForgotten) expect(await onDisk(computer)).toHaveLength(2)
+  }
+})
+
 test("an outbox can leave the rest to another one", async () => {
   const computer = new Computer()
   const dead = await unlocked(computer)
@@ -285,6 +304,9 @@ test("windows that can't see each other both send, and both finish", async () =>
   expect(texts(one.view().unsent)).toEqual(["one", "two"])
   expect(one.view().isKept).toBe(true)
   expect(texts(other.view().unsent)).toEqual(["one"])
+  await one.takeOver()
+  await settle()
+  expect(texts(one.view().unsent)).toEqual(["one", "two"])
   for (const box of [one, other]) {
     for (let batch = box.next(99); batch; batch = box.next(99)) {
       box.answered(batch)
